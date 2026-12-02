@@ -1,0 +1,14 @@
+# 비밀값 — 절대 커밋 금지
+.env
+credentials.json
+token.json
+client_secret*.json
+
+# 로컬 전용 (개인 PC 경로 포함)
+.claude/
+AI_Development_Template/
+local_data/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

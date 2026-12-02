@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>매매 복기</title>
+<style>
+:root {
+  --bg: #f4f5f7; --panel: #ffffff; --line: #e3e5e8; --text: #1d2125; --muted: #6b7280;
+  --me: #2563eb; --me-text: #fff; --bot: #ffffff; --accent: #2563eb; --sel: #e8efff;
+  --up: #d92d20; --down: #1f6feb; --chip: #eef2ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111418; --panel: #191d22; --line: #2a2f36; --text: #e7e9ec; --muted: #9aa3ad;
+    --me: #3b74f0; --bot: #20252b; --chip: #232a3a; --sel: #1f2a40; --up: #ff6b5e; --down: #5b9cff; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; }
+.app { display: grid; grid-template-columns: 210px 1fr 330px; height: 100vh; }
+nav { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 12px 8px; }
+nav .brand { font-weight: 700; font-size: 17px; padding: 2px 10px 12px; }
+nav .group { font-size: 11.5px; color: var(--muted); padding: 12px 10px 4px; font-weight: 600; }
+.room { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; font: inherit; font-size: 14px;
+  border: 0; background: none; color: var(--text); padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.room:hover { background: var(--bg); }
+.room.on { background: var(--sel); color: var(--accent); font-weight: 600; }
+.room .cnt { font-size: 11.5px; color: var(--muted); font-weight: 400; }
+header { display: flex; align-items: center; gap: 8px; padding: 11px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { font-size: 16px; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header input[type=date] { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); min-width: 0; }
+.btn { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 8px; padding: 4px 10px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+#chips { display: none; }
+.chat { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+#log { flex: 1; overflow-y: auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: min(680px, 85%); padding: 9px 13px; border-radius: 16px; white-space: pre-wrap; word-break: break-word; }
+.msg.user { align-self: flex-end; background: var(--me); color: var(--me-text); border-bottom-right-radius: 4px; }
+.msg.assistant { align-self: flex-start; background: var(--bot); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.msg .ts { display: block; font-size: 11px; opacity: .65; margin-top: 3px; }
+.badge { display: inline-block; font-size: 11px; border-radius: 6px; padding: 0 6px; margin-right: 6px; background: rgba(255,255,255,.22); }
+.msg.assistant .badge { background: var(--chip); color: var(--accent); }
+.saved { align-self: flex-start; font-size: 12.5px; color: var(--muted); background: var(--chip); border-radius: 10px; padding: 5px 10px; }
+.typing { align-self: flex-start; color: var(--muted); font-size: 13px; }
+.empty { margin: auto; text-align: center; color: var(--muted); max-width: 440px; }
+.empty b { color: var(--text); }
+form { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--panel); }
+textarea { flex: 1; resize: none; font: inherit; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); max-height: 160px; }
+form button { background: var(--accent); color: #fff; border: 0; border-radius: 12px; padding: 0 18px; font: inherit; font-weight: 600; cursor: pointer; }
+form button:disabled { opacity: .5; cursor: default; }
+aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 14px 16px; }
+aside h2 { font-size: 13px; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
+aside h2:first-child { margin-top: 4px; }
+.tabs { display: flex; gap: 6px; }
+.tabs .btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kpi { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.kpi small { color: var(--muted); font-size: 12px; display: block; }
+.kpi b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.up { color: var(--up); } .down { color: var(--down); }
+.trade { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; font-size: 13.5px; }
+.trade .top { display: flex; justify-content: space-between; gap: 6px; font-weight: 600; }
+.sub { color: var(--muted); font-size: 12.5px; }
+.trade .del { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0; }
+.tag { display: inline-block; background: var(--chip); border-radius: 6px; padding: 0 6px; margin: 2px 3px 0 0; font-size: 12px; }
+.cat { display: flex; justify-content: space-between; font-size: 13px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
+ul.notes { padding-left: 18px; margin: 0; font-size: 13.5px; }
+.import { display: flex; flex-direction: column; gap: 6px; }
+.import input { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); min-width: 0; }
+.import .btn { align-self: flex-start; font-size: 13px; }
+.conn { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); }
+.foot { color: var(--muted); font-size: 12px; margin-top: 20px; overflow-wrap: anywhere; }
+#panelBtn { display: none; }
+@media (max-width: 1100px) { .app { grid-template-columns: 190px 1fr 290px; } }
+@media (max-width: 860px) {
+  .app { grid-template-columns: 1fr; }
+  nav { display: none; }
+  #chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  #chips .room { width: auto; flex-shrink: 0; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+  aside { display: none; position: fixed; inset: 52px 0 0 0; border: 0; z-index: 5; }
+  aside.open { display: block; }
+  #panelBtn { display: inline-block; }
+  header { gap: 6px; padding: 10px 12px; }
+  header h1 { font-size: 15px; }
+  header input[type=date] { width: 128px; padding: 4px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav id="rooms" aria-label="채팅방"></nav>
+  <section class="chat">
+    <header>
+      <h1 id="roomTitle">매매 복기</h1>
+      <input type="date" id="date" aria-label="복기 날짜">
+      <button class="btn" id="todayBtn" type="button">오늘</button>
+      <button class="btn" id="panelBtn" type="button">기록</button>
+    </header>
+    <div id="chips" aria-label="채팅방"></div>
+    <div id="log" aria-live="polite"></div>
+    <form id="form">
+      <textarea id="input" rows="1" placeholder="매매를 편하게 이야기해 주세요" title="Enter 전송, Shift+Enter 줄바꿈"></textarea>
+      <button id="send" type="submit">보내기</button>
+    </form>
+  </section>
+  <aside id="panel">
+    <h2 id="statTitle">통계</h2>
+    <div class="tabs"><button class="btn on" data-scope="month" type="button">이번 달</button><button class="btn" data-scope="all" type="button">전체 기간</button></div>
+    <div class="grid" id="kpis" style="margin-top:8px"></div>
+    <div id="catBox"><h2>분류별</h2><div id="cats"></div></div>
+    <h2>자주 하는 실수</h2><div id="mistakes"></div>
+    <h2 id="dayTitle">이 날의 매매</h2><div id="trades"></div>
+    <h2>이 날의 교훈</h2><ul class="notes" id="notes"></ul>
+    <h2>체결 내역 가져오기</h2>
+    <div class="import">
+      <input id="impSource" placeholder="증권사·거래소 이름 (예: 키움)" maxlength="40">
+      <input id="impFile" type="file" accept=".csv,text/csv">
+      <button class="btn" id="impBtn" type="button">CSV 가져오기</button>
+      <div class="sub" id="impMsg">체결 내역 CSV를 올리면 매매로 묶어 자동 분류합니다.</div>
+      <div id="connectors"></div>
+      <button class="btn" id="syncBtn" type="button">API 동기화</button>
+    </div>
+    <div class="foot" id="foot"></div>
+  </aside>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const log = $('#log'), input = $('#input'), dateEl = $('#date');
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+let today = '', scope = 'month', busy = false, room = store.get('room') || 'all', roomList = [];
+
+const api = async (path, opt) => {
+  const r = await fetch(path, opt);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || `오류 ${r.status}`);
+  return body;
+};
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num = v => v === '' || v == null ? '' : Number(v).toLocaleString('ko-KR');
+const signCls = v => Number(v) > 0 ? 'up' : Number(v) < 0 ? 'down' : '';
+const time = ts => ts ? ts.slice(11, 16) : '';
+const roomLabel = id => (roomList.find(r => r.id === id) || {}).label || id;
+const isMoney = () => room !== 'all';  // 전체 방은 통화가 섞여 금액 합계를 보여주지 않음
+
+// ---------- 채팅방 ----------
+const GROUPS = [['all', ''], ['kr_stock', '국내주식'], ['us_stock', '미국주식'], ['crypto', '코인'], ['deriv', '선물·옵션']];
+const groupOf = id => id === 'all' ? 'all' : id.startsWith('kr_stock') ? 'kr_stock' : id.startsWith('us_stock') ? 'us_stock' : id.startsWith('crypto') ? 'crypto' : 'deriv';
+
+async function loadRooms() {
+  roomList = await api('/api/rooms?month=' + dateEl.value.slice(0, 7));
+  if (!roomList.some(r => r.id === room)) room = 'all';
+  const btn = r => `<button class="room${r.id === room ? ' on' : ''}" data-room="${r.id}" type="button">
+    <span>${esc(r.label)}</span>${r.count ? `<span class="cnt">${r.count}</span>` : ''}</button>`;
+  $('#rooms').innerHTML = '<div class="brand">매매 복기</div>' + GROUPS.map(([g, label]) =>
+    (label ? `<div class="group">${label}</div>` : '') + roomList.filter(r => groupOf(r.id) === g).map(btn).join('')).join('');
+  $('#chips').innerHTML = roomList.map(btn).join('');
+  $('#roomTitle').textContent = roomLabel(room);
+  $('#chips .room.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+function switchRoom(id) {
+  room = id; store.set('room', id);
+  $('#panel').classList.remove('open');
+  refreshAll();
+}
+const refreshAll = () => Promise.all([loadRooms(), loadDay(), loadStats()]);
+
+// ---------- 메시지 ----------
+function bubble(role, text, ts, msgRoom) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + role;
+  if (room === 'all' && msgRoom && msgRoom !== 'all') {
+    const b = document.createElement('span'); b.className = 'badge'; b.textContent = roomLabel(msgRoom); d.appendChild(b);
+  }
+  d.appendChild(document.createTextNode(text));
+  if (ts) { const t = document.createElement('span'); t.className = 'ts'; t.textContent = time(ts); d.appendChild(t); }
+  log.appendChild(d);
+}
+function savedNote(saved, deleted) {
+  if (!saved.length && !deleted.length) return;
+  const d = document.createElement('div');
+  d.className = 'saved';
+  const parts = saved.map(t => {
+    const moved = t.room && t.room !== room ? ` → ${t.room_label}` : room === 'all' ? ` [${t.room_label}]` : '';
+    return `${t.name || t.symbol || '매매'}${t.pnl_pct ? ' ' + t.pnl_pct + '%' : ''}${moved}`;
+  });
+  d.textContent = (parts.length ? '드라이브에 기록됨: ' + parts.join(', ') : '') + (deleted.length ? `  삭제됨 ${deleted.length}건` : '');
+  log.appendChild(d);
+}
+function emptyState() {
+  const ex = room === 'all'
+    ? '아무 매매나 이야기하면 국내/미국/코인/선물/옵션, 단타/스윙/장투로 자동 분류해 해당 방에 정리합니다.'
+    : `예: "오늘 ${roomLabel(room)} 매매 하나 복기할게"`;
+  log.innerHTML = `<div class="empty"><p><b>${esc(roomLabel(room))}</b> · ${dateEl.value}</p><p>${esc(ex)}</p></div>`;
+}
+const scrollEnd = () => log.scrollTop = log.scrollHeight;
+
+async function loadDay() {
+  const data = await api(`/api/chat?date=${dateEl.value}&room=${room}`);
+  log.innerHTML = '';
+  if (!data.messages.length) emptyState();
+  for (const m of data.messages) {
+    bubble(m.role, m.content, m.ts, m.role === 'user' ? m.room : null);
+    if (m.role === 'assistant') savedNote((m.saved_trade_ids || []).map(id => data.trade_index[id]).filter(Boolean), m.deleted_trade_ids || []);
+  }
+  renderDay(data.trades, data.notes);
+  scrollEnd();
+}
+
+function renderDay(trades, notes) {
+  $('#dayTitle').textContent = `${dateEl.value} 매매`;
+  $('#trades').innerHTML = trades.length ? trades.map(t => `
+    <div class="trade">
+      <div class="top"><span>${esc(t.name || t.symbol || '이름 없음')} <span class="sub">${t.side === 'short' ? '숏' : t.side ? '롱' : ''}</span></span>
+        <span class="${signCls(t.pnl)}">${num(t.pnl)}${t.pnl_pct ? ` (${t.pnl_pct}%)` : ''}</span></div>
+      ${room === 'all' ? `<div><span class="tag">${esc(t.room_label)}</span></div>` : ''}
+      <div class="sub">${num(t.entry_price)} → ${num(t.exit_price)} × ${num(t.quantity)}${t.grade ? ' · 등급 ' + esc(t.grade) : ''}${t.followed_plan ? ' · 원칙 ' + (t.followed_plan === 'Y' ? '준수' : '위반') : ''}${t.market ? ' · ' + esc(t.market) : ''}${t.source && t.source !== 'chat' ? ' · 자동 수집' : ''}</div>
+      ${t.setup ? `<div class="sub">셋업: ${esc(t.setup)}</div>` : ''}
+      <div>${t.mistakes.split(';').filter(Boolean).map(m => `<span class="tag">${esc(m)}</span>`).join('')}</div>
+      <button class="del" data-id="${t.id}" type="button">삭제</button>
+    </div>`).join('') : '<div class="sub">아직 기록된 매매가 없습니다.</div>';
+  $('#notes').innerHTML = notes.length ? notes.map(n => `<li>${esc(n.text)}</li>`).join('') : '<li class="sub" style="list-style:none;margin-left:-18px">아직 없습니다.</li>';
+}
+
+async function loadStats() {
+  const s = await api(`/api/stats?room=${room}` + (scope === 'month' ? '&month=' + dateEl.value.slice(0, 7) : ''));
+  $('#statTitle').textContent = `통계 · ${roomLabel(room)}`;
+  const k = (label, v, cls = '') => `<div class="kpi"><small>${label}</small><b class="${cls}">${v ?? '-'}</b></div>`;
+  const pct = v => v != null ? v + '%' : null;
+  $('#kpis').innerHTML = k('매매 수', s.trades) + k('승률', pct(s.win_rate))
+    + k('평균 수익률', pct(s.avg_return_pct), signCls(s.avg_return_pct)) + k('원칙 준수율', pct(s.plan_adherence))
+    + (isMoney() ? k('실현 손익', num(s.total_pnl), signCls(s.total_pnl)) + k('손익비(PF)', s.profit_factor)
+      + k('평균 수익', num(s.avg_win), 'up') + k('평균 손실', num(s.avg_loss), 'down') : '');
+  $('#catBox').style.display = room === 'all' ? '' : 'none';
+  $('#cats').innerHTML = s.by_category.length ? s.by_category.map(c =>
+    `<div class="cat"><span>${esc(c.category)}</span><span>${c.count}건 · <span class="${signCls(c.pnl)}">${num(c.pnl)}</span></span></div>`).join('')
+    : '<div class="sub">없음</div>';
+  $('#mistakes').innerHTML = s.top_mistakes.length ? s.top_mistakes.map(([m, c]) => `<span class="tag">${esc(m)} ${c}</span>`).join('') : '<div class="sub">없음</div>';
+}
+
+async function send(text) {
+  if (busy) return;
+  busy = true; $('#send').disabled = true;
+  if (log.querySelector('.empty')) log.innerHTML = '';
+  bubble('user', text);
+  const typing = document.createElement('div');
+  typing.className = 'typing'; typing.textContent = '코치가 생각하는 중…';
+  log.appendChild(typing); scrollEnd();
+  try {
+    const r = await api('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: dateEl.value, message: text, room }) });
+    typing.remove();
+    if (room === 'all' && r.room !== 'all') {
+      const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = r.room_label;
+      [...log.querySelectorAll('.msg.user')].pop()?.prepend(badge);
+    }
+    bubble('assistant', r.reply);
+    savedNote(r.saved, r.deleted);
+    const day = await api(`/api/chat?date=${dateEl.value}&room=${room}`);
+    renderDay(day.trades, day.notes);
+    loadStats(); loadRooms();
+  } catch (e) {
+    typing.remove();
+    const d = document.createElement('div'); d.className = 'saved'; d.textContent = '⚠ ' + e.message + ' (메시지는 저장되지 않았습니다)';
+    log.appendChild(d);
+    input.value = text;
+  } finally {
+    busy = false; $('#send').disabled = false; scrollEnd(); input.focus();
+  }
+}
+
+$('#form').addEventListener('submit', e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = ''; input.style.height = '';
+  send(text);
+});
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); }
+});
+input.addEventListener('input', () => { input.style.height = ''; input.style.height = input.scrollHeight + 'px'; });
+dateEl.addEventListener('change', refreshAll);
+$('#todayBtn').addEventListener('click', () => { dateEl.value = today; refreshAll(); });
+$('#panelBtn').addEventListener('click', () => $('#panel').classList.toggle('open'));
+for (const el of [$('#rooms'), $('#chips')]) el.addEventListener('click', e => {
+  const b = e.target.closest('[data-room]');
+  if (b && !busy) switchRoom(b.dataset.room);
+});
+document.querySelectorAll('.tabs .btn').forEach(b => b.addEventListener('click', () => {
+  scope = b.dataset.scope;
+  document.querySelectorAll('.tabs .btn').forEach(x => x.classList.toggle('on', x === b));
+  loadStats();
+}));
+$('#trades').addEventListener('click', async e => {
+  const id = e.target.dataset?.id;
+  if (!id || !confirm('이 매매 기록을 원장에서 삭제할까요?')) return;
+  await api('/api/trades/' + id, { method: 'DELETE' });
+  refreshAll();
+});
+
+// ---------- 체결 내역 가져오기 ----------
+const impMsg = t => $('#impMsg').textContent = t;
+const resultText = r => `새 체결 ${r.new_executions}건 → 새 매매 ${r.added}건, 갱신 ${r.updated}건` + (r.open_positions ? `, 보유 중 ${r.open_positions}종목` : '');
+async function loadConnectors() {
+  const list = await api('/api/import/connectors');
+  $('#connectors').innerHTML = list.map(c => `<div class="conn"><span>${esc(c.label)}</span>
+    <span>${c.configured ? esc(c.status || '연결됨') : '키 없음'}</span></div>`).join('');
+  $('#syncBtn').style.display = list.some(c => c.configured) ? '' : 'none';
+}
+$('#impSource').value = store.get('impSource') || '';
+$('#impBtn').addEventListener('click', async () => {
+  const file = $('#impFile').files[0], source = $('#impSource').value.trim();
+  if (!source) return impMsg('증권사·거래소 이름을 먼저 적어 주세요.');
+  if (!file) return impMsg('CSV 파일을 골라 주세요.');
+  store.set('impSource', source);
+  const buf = await file.arrayBuffer();
+  let text = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+  if (text.includes('�')) text = new TextDecoder('euc-kr').decode(buf);  // 국내 증권사 CSV는 보통 EUC-KR
+  impMsg('가져오는 중…');
+  try {
+    const r = await api('/api/import/csv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source, text }) });
+    impMsg(`${r.parsed}행 읽음 · ` + resultText(r));
+    $('#impFile').value = '';
+    refreshAll();
+  } catch (e) { impMsg('⚠ ' + e.message); }
+});
+$('#syncBtn').addEventListener('click', async () => {
+  impMsg('동기화 중…');
+  try {
+    const rep = await api('/api/import/sync', { method: 'POST' });
+    impMsg(rep.map(r => `${r.label}: ${r.error || resultText(r)}`).join(' / ') || '설정된 연동이 없습니다.');
+    loadConnectors(); refreshAll();
+  } catch (e) { impMsg('⚠ ' + e.message); }
+});
+
+(async () => {
+  loadConnectors().catch(() => {});
+  try {
+    const s = await api('/api/status');
+    today = s.today; dateEl.value = today;
+    $('#foot').textContent = `저장 위치: ${s.storage}`;
+    await loadRooms();
+    await Promise.all([loadDay(), loadStats()]);
+  } catch (e) {
+    log.innerHTML = `<div class="empty">서버 연결 실패: ${esc(e.message)}</div>`;
+  }
+  input.focus();
+})();
+</script>
+</body>
+</html>
