@@ -23,7 +23,7 @@
   - `.github/workflows/{deploy-pages,ci,issue-to-ledger,weekly-report}.yml`, `.github/ISSUE_TEMPLATE/trade-review.yml`(신규): Pages 자동 배포, Issue→원장 자동 반영, 주간 리포트, Python+JS CI
   - `tests/test_rule_coach.py`, `tests/test_github_actions.py`, `tests/test_web_modules.mjs`(신규): Python·JS 단위/통합 테스트
   - `README.md`, `docs/PROJECT.md`, `docs/DEV_LOG.md`: 아키텍처·설정 가이드 갱신
-- 백업 / 완료 커밋: `c4e0f6e` (`backup/pre-github-zero-ai`) → 로컬 커밋 직후 기록
+- 백업 / 완료 커밋: `c4e0f6e` (`backup/pre-github-zero-ai`) → `8f6462d`
 - 검증:
   - Python 단위 테스트 (`pytest -q`): 통과 (34/34)
   - Web JS 모듈 테스트 (`node --test tests/test_web_modules.mjs`): 통과 (3/3)
