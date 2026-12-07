@@ -4,12 +4,40 @@
 
 ## 현재 상태
 
-- 진행 중 작업: 없음 (TASK-004 Zero-AI · GitHub 자체 완결형 혁신 구현 완료)
-- 승인된 수정 범위: 전체 혁신안 (GitHub Pages 웹앱 + Zero-AI 규칙 코치 + Private 데이터 리포 동기화 + Issues/Actions 자동화 + 로컬 앱 Rule 모드)
+- 진행 중 작업: 없음 (TASK-005 자동 타점 차트 + 채팅 `Ctrl+V` 첨부 + 구글 드라이브 자동 미러링 완료)
+- 승인된 수정 범위: 가상 PC 없는 차트 자동화(자동 캔들차트 + 채팅 `Ctrl+V` 첨부 + 일지 임베드) 및 GitHub → 구글 드라이브 증분 미러링
 - 알려진 오류: 없음
-- 다음 단계: GitHub 원격 푸시 후 Settings → Pages(GitHub Actions) 활성화 및 Private 데이터 리포지토리 연결 실사용 검증
+- 다음 단계: GitHub 원격 푸시 후 Pages 활성화, Private 데이터 리포 연결, (선택) 구글 드라이브 시크릿 등록
 
 ## 기록
+
+### TASK-005 — 자동 타점 캔들차트 · 채팅 Ctrl+V 차트 첨부 · 구글 드라이브 증분 미러링
+
+- 일시 / AI·모델: 2026-12-07 20:45 (Asia/Seoul) / Gemini
+- 요청 요약 / 승인 범위: 가상 PC 없이 차트 사진 자동 확보(자동 타점 캔들차트 + 채팅 `Ctrl+V` 첨부 + 일지 임베드) + GitHub Private 리포에서 구글 드라이브로 차트·문서 자동 미러링
+- 변경 파일과 이유:
+  - `app/charts.py`(신규): 무료 시세 API(Yahoo Finance/Binance/Upbit) 캔들 조회 + 진입/청산가·MA5/20·거래량 차트 렌더러(`matplotlib` PNG + 무의존성 SVG 폴백) + 일지 자동 임베드
+  - `app/storage.py`: `LocalStorage`·`DriveStorage`에 바이너리 이미지 저장(`write_bytes`/`read_bytes`) 및 이미지 MIME 추가
+  - `app/drive_sync.py`(신규): GitHub Actions 헤드리스용 구글 드라이브 MD5 증분 미러링 CLI(`GOOGLE_TOKEN_JSON` / `GOOGLE_SERVICE_ACCOUNT_JSON` 지원)
+  - `app/repository.py`, `web/js/repository.js`: `chart_path` 컬럼(하위 호환 29열) 추가, 일지 마크다운 이미지 자동 임베드(`../../../charts/...`), GitHub Contents API 이미지 Base64 커밋·Private 이미지 로딩
+  - `web/js/chart-canvas.js`(신규), `web/js/app.js`, `web/index.html`, `web/styles.css`: 채팅 `Ctrl+V`/드래그앤드롭/`📎` 차트 첨부·압축·미리보기, 브라우저 내 코인 원클릭 자동 캔들차트 PNG 생성, 확대 라이트박스
+  - `.github/workflows/sync-charts-and-drive.yml`(신규), `.github/workflows/issue-to-ledger.yml`: 자동 PNG 차트 렌더링 + 구글 드라이브 미러링 자동화
+  - `tests/test_charts_and_drive.py`(신규), `tests/test_web_modules.mjs`: 차트 생성·일지 임베드·드라이브 증분 미러링·웹 차트 저장 테스트
+  - `README.md`, `docs/PROJECT.md`, `docs/DEV_LOG.md`, `Basic/대화내역.md`: 문서 갱신
+- 백업 / 완료 커밋: `b82f0e8` → 로컬 커밋 직후 기록
+- 검증:
+  - Python `pytest -q`: 통과 (37/37)
+  - Web JS `node --test tests/test_web_modules.mjs`: 통과 (3/3)
+  - `node --check web/js/app.js` & `web/js/chart-canvas.js`: 통과
+  - `.github/**/*.yml` 6건 YAML 구문 검증: 통과
+  - 실제 Yahoo/Binance 라이브 API 호출 및 실제 Google Drive/Actions 업로드: 미검증 (원격 푸시 및 시크릿 설정 후 검증)
+- 오류·결정 ID: DEC-006
+- 자체 리뷰: 워크플로우 간 `GOOGLE_DRIVE_FOLDER_ID` 참조 방식(`vars` vs `secrets`) 불일치를 점검 중 발견해 양쪽 모두 `secrets || vars` 폴백으로 통일함.
+
+### DEC-006 — 가상 PC 없는 2트랙 차트 자동화 + GitHub→드라이브 증분 미러링
+
+- 배경·대안: 실시간 키움 HTS 화면 캡처 등은 Windows 가상 PC(VPS) 유지·보안 부담이 큼.
+- 선택과 이유 / 승인: ① 무료 공개 시세 API 기반 GitHub Actions 자동 타점 캔들차트(PNG/SVG) + ② 웹앱 채팅 `Ctrl+V` 캡처 붙여넣기(본인 추세선 보존) + ③ GitHub Actions에서 구글 드라이브로 MD5 비교 증분 미러링 조합 채택. 가상 PC 비용 0원, 사용자 명시적 승인 완료.
 
 ### TASK-004 — Zero-AI 규칙 코치 및 GitHub 자체 완결형 아키텍처 혁신
 

@@ -16,6 +16,12 @@ class MemoryStorage {
   async writeText(path, text) {
     this.files.set(path, text);
   }
+  async readDataUrl(path) {
+    return this.files.has(path) ? this.files.get(path) : null;
+  }
+  async writeDataUrl(path, dataUrl) {
+    this.files.set(path, dataUrl);
+  }
   location() {
     return "memory";
   }
@@ -83,4 +89,12 @@ test("RuleCoach + Repository end-to-end flow without AI", async () => {
 
   assert.ok(storage.files.has("ledger/trades.csv"));
   assert.ok(storage.files.has("journal/2026/12/2026-12-07.md"));
+
+  // 차트 사진 저장 및 일지 마크다운 자동 임베드 검증
+  const chartPath = await repo.saveChartImage("2026-12-07", "NVDA_manual", "data:image/png;base64,iVBORw0KGgo=");
+  assert.match(chartPath, /^charts\/2026\/12\/NVDA_manual_/);
+  await repo.upsertTrade({ id: saved.id, chart_path: chartPath }, "all");
+  const journal = storage.files.get("journal/2026/12/2026-12-07.md");
+  assert.ok(journal.includes(`../../../${chartPath}`));
+  assert.equal(await repo.loadChartDataUrl(chartPath), "data:image/png;base64,iVBORw0KGgo=");
 });

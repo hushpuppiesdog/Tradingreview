@@ -1,4 +1,5 @@
 import { ROOMS, inRoom, tradeRoom } from "./classify.js";
+import { compressImageToDataUrl, renderCryptoAutoChartDataUrl } from "./chart-canvas.js";
 import { parseExecutionCsv } from "./csv-import.js";
 import {
   GitHubRepoStorage, LocalBrowserStorage, Repository, nowIsoLocal, num, todayStr,
@@ -25,6 +26,47 @@ if (!ROOMS[room]) room = "all";
 let scope = "month";
 let busy = false;
 let dayTradeMap = new Map();
+let pendingAttachments = []; // [{ dataUrl, name }]
+
+function openLightbox(src) {
+  if (!src) return;
+  $("#lightboxImg").src = src;
+  $("#imgLightbox").classList.add("open");
+}
+
+function renderPendingAttachments() {
+  const bar = $("#attachPreview");
+  if (!pendingAttachments.length) {
+    bar.classList.remove("has");
+    bar.innerHTML = "";
+    return;
+  }
+  bar.classList.add("has");
+  bar.innerHTML = pendingAttachments.map((a, idx) =>
+    `<div class="attach-item"><img src="${a.dataUrl}" alt="${esc(a.name)}"><button type="button" data-rm-att="${idx}" title="제거">×</button></div>`
+  ).join("");
+}
+
+async function queueImageFiles(fileList) {
+  for (const file of fileList) {
+    if (!file || !file.type?.startsWith("image/")) continue;
+    const dataUrl = await compressImageToDataUrl(file);
+    pendingAttachments.push({ dataUrl, name: file.name || "chart.png" });
+  }
+  renderPendingAttachments();
+}
+
+function hydrateChartThumbs(container) {
+  container.querySelectorAll("img[data-chart-path]").forEach(async (img) => {
+    const p = img.dataset.chartPath;
+    const url = await repo.loadChartDataUrl(p);
+    if (url) {
+      img.src = url;
+    } else {
+      img.alt = `차트 로드 대기 (${p})`;
+    }
+  });
+}
 
 function loadGhConfig() {
   try {
@@ -57,7 +99,7 @@ function scrollEnd() {
   log.scrollTop = log.scrollHeight;
 }
 
-function bubble(role, text, ts = "", badge = "") {
+function bubble(role, text, ts = "", badge = "", attachments = []) {
   const d = document.createElement("div");
   d.className = `msg ${role}`;
   if (badge) {
@@ -66,7 +108,23 @@ function bubble(role, text, ts = "", badge = "") {
     b.textContent = badge;
     d.appendChild(b);
   }
-  d.appendChild(document.createTextNode(text));
+  if (text) d.appendChild(document.createTextNode(text));
+  if (attachments && attachments.length) {
+    const box = document.createElement("div");
+    box.className = "msg-charts";
+    for (const att of attachments) {
+      const img = document.createElement("img");
+      img.className = "chart-thumb";
+      img.alt = "첨부 차트";
+      if (att.startsWith("data:") || att.startsWith("http")) {
+        img.src = att;
+      } else {
+        img.dataset.chartPath = att;
+      }
+      box.appendChild(img);
+    }
+    d.appendChild(box);
+  }
   if (ts) {
     const s = document.createElement("span");
     s.className = "ts";
@@ -74,6 +132,7 @@ function bubble(role, text, ts = "", badge = "") {
     d.appendChild(s);
   }
   $("#log").appendChild(d);
+  hydrateChartThumbs(d);
 }
 
 function savedNote(saved, deleted) {
@@ -130,6 +189,11 @@ function renderDay(trades, notes) {
           t.grade ? `등급:${t.grade}` : "",
         ].filter(Boolean).join(" · ");
         const tags = (t.mistakes || "").split(";").filter(Boolean).map((m) => `<span class="tag">${esc(m)}</span>`).join("");
+        const charts = (t.chart_path || "").split(";").map((s) => s.trim()).filter(Boolean);
+        const chartHtml = charts.length
+          ? `<div class="trade-charts">${charts.map((cp) => `<img class="chart-thumb" data-chart-path="${esc(cp)}" alt="차트">`).join("")}</div>`
+          : "";
+        const canAuto = t.asset_class === "crypto_spot" || t.asset_class === "crypto_futures";
         return `<div class="trade">
           <div class="top">
             <span>${esc(t.name || t.symbol || "(종목 미정)")}</span>
@@ -137,13 +201,16 @@ function renderDay(trades, notes) {
           </div>
           <div class="sub">${esc(meta)}</div>
           ${tags}
+          ${chartHtml}
           <div class="actions">
             <button class="btn sm" data-edit="${esc(t.id)}" type="button">복기/수정</button>
+            ${canAuto ? `<button class="btn sm" data-autochart="${esc(t.id)}" type="button">📈 자동 차트</button>` : ""}
             <button class="btn sm" data-del="${esc(t.id)}" type="button">삭제</button>
           </div>
         </div>`;
       }).join("")
     : '<div class="sub">기록된 매매가 없습니다.</div>';
+  hydrateChartThumbs($("#trades"));
 
   $("#notes").innerHTML = notes.length
     ? notes.map((n) => `<li>${esc(n.text)}</li>`).join("")
@@ -173,7 +240,7 @@ async function loadDay() {
   } else {
     for (const m of msgs) {
       const badge = room === "all" && m.room && m.room !== "all" ? (ROOMS[m.room] || "") : "";
-      bubble(m.role, m.content, m.ts, badge);
+      bubble(m.role, m.content, m.ts, badge, m.attachments || []);
       if (m.saved_trade_ids?.length || m.deleted_trade_ids?.length) {
         savedNote((m.saved_trade_ids || []).map((id) => allDayIdx[id]).filter(Boolean), m.deleted_trade_ids || []);
       }
@@ -229,25 +296,63 @@ async function refreshAll() {
 
 async function send(text) {
   if (busy) return;
+  const attached = [...pendingAttachments];
+  if (!text && !attached.length) return;
   busy = true;
   $("#send").disabled = true;
+  pendingAttachments = [];
+  renderPendingAttachments();
+
   const d = $("#date").value || today;
   if ($("#log").querySelector(".empty")) $("#log").innerHTML = "";
-  bubble("user", text, nowIsoLocal());
+  bubble("user", text || "(차트 사진 첨부)", nowIsoLocal(), "", attached.map((a) => a.dataUrl));
   scrollEnd();
 
   try {
     const chat = await repo.chat(d);
-    const userMsg = { role: "user", content: text, ts: nowIsoLocal(), room };
-    const history = chat.messages.filter((m) => room === "all" || m.room === room).concat([userMsg]);
-    const res = await coach.respond(d, room, history);
+    const savedChartPaths = [];
+    for (let i = 0; i < attached.length; i++) {
+      const p = await repo.saveChartImage(d, `manual_${i + 1}`, attached[i].dataUrl);
+      savedChartPaths.push(p);
+    }
+
+    let res;
+    if (text) {
+      const userMsgTmp = { role: "user", content: text, ts: nowIsoLocal(), room };
+      const history = chat.messages.filter((m) => room === "all" || m.room === room).concat([userMsgTmp]);
+      res = await coach.respond(d, room, history);
+    } else {
+      res = { reply: "", room, trades: [], delete_trade_ids: [], notes: [] };
+    }
 
     const saved = [];
-    for (const t of res.trades) {
-      const clean = Object.fromEntries(Object.entries(t).filter(([, v]) => v !== null && v !== undefined));
+    for (let i = 0; i < res.trades.length; i++) {
+      const clean = Object.fromEntries(Object.entries(res.trades[i]).filter(([, v]) => v !== null && v !== undefined));
       clean.trade_date = clean.trade_date || d;
+      if (i === 0 && savedChartPaths.length) {
+        const prevTrade = clean.id ? (await repo.trades()).find((x) => x.id === clean.id) : null;
+        const oldPaths = (prevTrade?.chart_path || "").split(";").map((s) => s.trim()).filter(Boolean);
+        clean.chart_path = [...new Set([...oldPaths, ...savedChartPaths])].join(";");
+      }
       saved.push(await repo.upsertTrade(clean, room));
     }
+
+    // 텍스트 없이(또는 일반 코멘트와 함께) 차트 사진만 올린 경우 오늘 최신 매매에 자동 연결
+    if (!saved.length && savedChartPaths.length) {
+      const dayList = (await repo.trades()).filter((t) => t.trade_date === d && inRoom(t, room));
+      const latest = dayList[dayList.length - 1];
+      if (latest) {
+        const oldPaths = (latest.chart_path || "").split(";").map((s) => s.trim()).filter(Boolean);
+        const merged = [...new Set([...oldPaths, ...savedChartPaths])].join(";");
+        saved.push(await repo.upsertTrade({ id: latest.id, chart_path: merged }, room));
+        if (!res.reply) {
+          res.reply = `차트 사진 ${savedChartPaths.length}장을 [${latest.name || latest.symbol}] 매매와 ${d} 복기 일지에 연결했습니다.`;
+        }
+      } else if (!res.reply) {
+        res.reply = `차트 사진 ${savedChartPaths.length}장을 charts/ 폴더에 저장했습니다. 종목과 진입·청산가를 함께 적어 주시면 원장에 자동 연결됩니다.`;
+      }
+    }
+
     const deleted = [];
     for (const id of res.delete_trade_ids) {
       if (await repo.deleteTrade(id)) deleted.push(id);
@@ -258,7 +363,13 @@ async function send(text) {
       turnRoom = saved.length ? tradeRoom(saved[0]) : res.room;
       if (!ROOMS[turnRoom]) turnRoom = "all";
     }
-    userMsg.room = turnRoom;
+    const userMsg = {
+      role: "user",
+      content: text || "(차트 사진 첨부)",
+      ts: nowIsoLocal(),
+      room: turnRoom,
+      ...(savedChartPaths.length ? { attachments: savedChartPaths } : {}),
+    };
     const known = new Set(chat.notes.map((n) => n.text));
     for (const n of res.notes) {
       if (n && !known.has(n)) chat.notes.push({ room: turnRoom, text: n });
@@ -327,6 +438,10 @@ function openTradeModal(trade = null) {
   $("#tfEntryReason").value = trade?.entry_reason || "";
   $("#tfExitReason").value = trade?.exit_reason || "";
   $("#tfLesson").value = trade?.lesson || "";
+  $("#tfChartFile").value = "";
+  $("#tfChartHint").textContent = trade?.chart_path
+    ? `현재 연결된 차트: ${trade.chart_path}`
+    : "첨부한 차트는 charts/YYYY/MM/ 에 저장되고 일지(.md)에 자동 삽입됩니다.";
 
   const mSet = new Set((trade?.mistakes || "").split(";").map((s) => s.trim()).filter(Boolean));
   $("#tfMistakes").querySelectorAll(".chip-check").forEach((el) => {
@@ -394,6 +509,17 @@ $("#tradeForm").addEventListener("submit", async (ev) => {
   };
 
   try {
+    const files = [...($("#tfChartFile").files || [])];
+    if (files.length) {
+      const existingTrade = id ? (await repo.trades()).find((x) => x.id === id) : null;
+      const paths = (existingTrade?.chart_path || "").split(";").map((s) => s.trim()).filter(Boolean);
+      for (const f of files) {
+        const dUrl = await compressImageToDataUrl(f);
+        const cp = await repo.saveChartImage(data.trade_date, `${sym || name || "trade"}_manual`, dUrl);
+        paths.push(cp);
+      }
+      data.chart_path = [...new Set(paths)].join(";");
+    }
     const saved = await repo.upsertTrade(data, room);
     const tRoom = tradeRoom(saved);
     const stats = await repo.stats(null, tRoom);
@@ -471,7 +597,12 @@ $("#syncPushLocalBtn").addEventListener("click", async () => {
     }
     for (const p of paths) {
       const txt = await local.readText(p);
-      if (txt !== null) await gh.writeText(p, txt, `chore(sync): upload ${p}`);
+      if (txt === null) continue;
+      if (txt.startsWith("data:image/")) {
+        await gh.writeDataUrl(p, txt, `chore(sync): upload ${p}`);
+      } else {
+        await gh.writeText(p, txt, `chore(sync): upload ${p}`);
+      }
     }
     repo.invalidate();
     await refreshAll();
@@ -560,11 +691,46 @@ $("#importJsonFile").addEventListener("change", async (e) => {
 $("#form").addEventListener("submit", (e) => {
   e.preventDefault();
   const text = $("#input").value.trim();
-  if (!text) return;
+  if (!text && !pendingAttachments.length) return;
   $("#input").value = "";
   $("#input").style.height = "";
   send(text);
 });
+$("#attachBtn").addEventListener("click", () => $("#chatImgInput").click());
+$("#attachChipBtn").addEventListener("click", () => $("#chatImgInput").click());
+$("#chatImgInput").addEventListener("change", async (e) => {
+  await queueImageFiles([...(e.target.files || [])]);
+  e.target.value = "";
+});
+$("#attachPreview").addEventListener("click", (e) => {
+  const idx = e.target.dataset?.rmAtt;
+  if (idx !== undefined) {
+    pendingAttachments.splice(Number(idx), 1);
+    renderPendingAttachments();
+  }
+});
+$("#input").addEventListener("paste", async (e) => {
+  const items = [...(e.clipboardData?.items || [])];
+  const imgs = items.filter((it) => it.type.startsWith("image/")).map((it) => it.getAsFile()).filter(Boolean);
+  if (imgs.length) {
+    e.preventDefault();
+    await queueImageFiles(imgs);
+  }
+});
+const chatSection = $(".chat");
+chatSection.addEventListener("dragover", (e) => { e.preventDefault(); chatSection.classList.add("drag-over"); });
+chatSection.addEventListener("dragleave", () => chatSection.classList.remove("drag-over"));
+chatSection.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  chatSection.classList.remove("drag-over");
+  if (e.dataTransfer?.files?.length) await queueImageFiles([...e.dataTransfer.files]);
+});
+document.addEventListener("click", (e) => {
+  if (e.target.classList?.contains("chart-thumb") && e.target.src) {
+    openLightbox(e.target.src);
+  }
+});
+$("#imgLightbox").addEventListener("click", () => $("#imgLightbox").classList.remove("open"));
 $("#input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
@@ -622,6 +788,25 @@ $("#trades").addEventListener("click", async (e) => {
   const editId = e.target.dataset?.edit;
   if (editId && dayTradeMap.has(editId)) {
     openTradeModal(dayTradeMap.get(editId));
+    return;
+  }
+  const autoId = e.target.dataset?.autochart;
+  if (autoId && dayTradeMap.has(autoId)) {
+    const btn = e.target;
+    const t = dayTradeMap.get(autoId);
+    btn.disabled = true;
+    btn.textContent = "생성 중…";
+    try {
+      const dataUrl = await renderCryptoAutoChartDataUrl(t);
+      const cp = await repo.saveChartImage(t.trade_date, `${t.id}_${t.symbol || "crypto"}_auto`, dataUrl);
+      const oldPaths = (t.chart_path || "").split(";").map((s) => s.trim()).filter(Boolean);
+      await repo.upsertTrade({ id: t.id, chart_path: [...new Set([...oldPaths, cp])].join(";") }, room);
+      await refreshAll();
+    } catch (err) {
+      alert(err.message);
+      btn.disabled = false;
+      btn.textContent = "📈 자동 차트";
+    }
     return;
   }
   const delId = e.target.dataset?.del;

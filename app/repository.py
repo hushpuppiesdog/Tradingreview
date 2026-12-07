@@ -27,7 +27,7 @@ TRADE_FIELDS = [
     "id", "trade_date", "entry_date", "asset_class", "style", "market", "symbol", "name", "side",
     "entry_price", "exit_price", "quantity", "fees", "pnl", "pnl_pct",
     "holding", "setup", "entry_reason", "exit_reason", "emotion",
-    "mistakes", "followed_plan", "grade", "lesson", "source", "source_ref", "created_at", "updated_at",
+    "mistakes", "followed_plan", "grade", "lesson", "chart_path", "source", "source_ref", "created_at", "updated_at",
 ]
 # 체결 내역으로 자동 수집된 매매에서 '복기했다'고 볼 필드
 REVIEW_FIELDS = ("setup", "entry_reason", "exit_reason", "emotion", "grade", "lesson")
@@ -40,9 +40,11 @@ ROOT_README = """# TradingReview 데이터 폴더
 | 경로 | 내용 |
 | --- | --- |
 | `ledger/trades.csv` | 전체 매매 원장. 1행이 1매매. 구글 시트로 열어 `asset_class`·`style` 열로 필터하세요. |
+| `charts/YYYY/MM/*.png` | 자동 생성된 타점 캔들차트 및 채팅 `Ctrl+V` 첨부 차트 이미지 |
 | `chats/YYYY/MM/YYYY-MM-DD.json` | 그날 나눈 복기 대화 원본(메시지마다 `room` 태그)과 교훈 메모 |
-| `journal/YYYY/MM/YYYY-MM-DD.md` | 그날 매매·교훈을 분류별로 정리한 복기 일지 (자동 생성) |
+| `journal/YYYY/MM/YYYY-MM-DD.md` | 그날 매매·교훈·차트 이미지를 분류별로 정리한 복기 일지 (자동 생성) |
 | `executions/<출처>.csv` | 증권사·거래소에서 가져온 체결 원본 (중복 없이 누적). 원장의 `source`가 `chat`이 아닌 매매는 여기서 계산됨 |
+| `reports/summary.md` | GitHub Actions가 자동 갱신하는 전체·월별 통계 리포트 |
 
 자산군(asset_class): {asset_classes}
 스타일(style): {styles}
@@ -305,6 +307,10 @@ class Repository:
                                        ("감정", "emotion"), ("교훈", "lesson")):
                         if t[key]:
                             detail.append(f"- {label}: {t[key]}")
+                    charts = [c.strip() for c in t.get("chart_path", "").split(";") if c.strip()]
+                    for cpath in charts:
+                        rel = cpath if cpath.startswith(("http://", "https://", "../")) else f"../../../{cpath}"
+                        detail.append(f"\n![{t['name'] or t['symbol']} 차트]({rel})")
                     if len(detail) > 1:
                         lines += detail + [""]
             if notes_by_room.get(room):

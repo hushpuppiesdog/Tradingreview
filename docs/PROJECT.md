@@ -28,6 +28,9 @@
 | F-007 | 체결 CSV 가져오기 | `importers/csv_import.py`, `web/js/csv-import.js` | EUC-KR/UTF-8 인식, FIFO 왕복 매매 묶기, 중복 제거 | 통과 (Python & JS) |
 | F-008 | GitHub Pages 웹앱 + Private 리포 동기화 | `web/*`, `GitHubRepoStorage` | 서버/AI 없이 브라우저 단독 실행, Private 리포 자동 커밋, Public 경고 | 단위·문법 통과 (실제 GitHub PAT 동기화 미검증) |
 | F-009 | GitHub Issues/Actions 자동화 | `.github/*`, `app/github_actions.py` | Issue Form → 원장/일지/피드백 코멘트, 주간 `reports/summary.md`, Pages 배포 | CLI·YAML 통과 (실제 Actions 런 미검증) |
+| F-010 | 차트 사진 자동 생성 + `Ctrl+V` 첨부 + 드라이브 미러링 | `app/charts.py`, `app/drive_sync.py`, `web/js/chart-canvas.js`, `sync-charts-and-drive.yml` | 무료 시세 API 타점 캔들차트 생성, 채팅/모달 `Ctrl+V` 첨부, 일지 임베드, 구글 드라이브 MD5 증분 미러링 | 단위·모의 테스트 통과 (실제 외부 시세/드라이브 런 미검증) |
+| F-010 | 자동 타점 차트 & 채팅 `Ctrl+V` 첨부 | `app/charts.py`, `web/js/chart-canvas.js`, `web/js/app.js` | 무료 시세 API 캔들차트 PNG/SVG 자동 생성, 채팅 `Ctrl+V`/드래그 첨부, 일지 자동 임베드, 확대 라이트박스 | 단위·SVG·JS 테스트 통과 (실제 시세 API 호출 미검증) |
+| F-011 | 구글 드라이브 자동 증분 미러링 | `app/drive_sync.py`, `sync-charts-and-drive.yml` | Private 데이터 리포의 차트 사진 + 복기 문서를 MD5 비교로 구글 드라이브에 자동 미러링 | Mock 단위 테스트 통과 (실제 Drive 인증 미검증) |
 
 ## 3. 디자인
 

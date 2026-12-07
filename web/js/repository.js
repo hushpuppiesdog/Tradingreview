@@ -19,7 +19,7 @@ export const TRADE_FIELDS = [
   "id", "trade_date", "entry_date", "asset_class", "style", "market", "symbol", "name", "side",
   "entry_price", "exit_price", "quantity", "fees", "pnl", "pnl_pct",
   "holding", "setup", "entry_reason", "exit_reason", "emotion",
-  "mistakes", "followed_plan", "grade", "lesson", "source", "source_ref", "created_at", "updated_at",
+  "mistakes", "followed_plan", "grade", "lesson", "chart_path", "source", "source_ref", "created_at", "updated_at",
 ];
 export const REVIEW_FIELDS = ["setup", "entry_reason", "exit_reason", "emotion", "grade", "lesson"];
 const NUMERIC_FIELDS = new Set(["entry_price", "exit_price", "quantity", "fees", "pnl", "pnl_pct"]);
@@ -71,6 +71,15 @@ function base64ToUtf8(b64) {
   return new TextDecoder("utf-8").decode(bytes);
 }
 
+function mimeForPath(path) {
+  const low = String(path || "").toLowerCase();
+  if (low.endsWith(".png")) return "image/png";
+  if (low.endsWith(".jpg") || low.endsWith(".jpeg")) return "image/jpeg";
+  if (low.endsWith(".webp")) return "image/webp";
+  if (low.endsWith(".svg")) return "image/svg+xml";
+  return "application/octet-stream";
+}
+
 /** 로컬 브라우저 저장소 (토큰 없이 즉시 사용) */
 export class LocalBrowserStorage {
   async readText(path) {
@@ -78,6 +87,16 @@ export class LocalBrowserStorage {
   }
   async writeText(path, text) {
     localStorage.setItem(FILE_PREFIX + path, text);
+  }
+  async readDataUrl(path) {
+    const raw = localStorage.getItem(FILE_PREFIX + path);
+    if (!raw) return null;
+    if (raw.startsWith("data:")) return raw;
+    if (path.toLowerCase().endsWith(".svg")) return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(raw)}`;
+    return `data:${mimeForPath(path)};base64,${raw}`;
+  }
+  async writeDataUrl(path, dataUrl) {
+    localStorage.setItem(FILE_PREFIX + path, dataUrl);
   }
   listPaths() {
     const out = [];
@@ -187,6 +206,63 @@ export class GitHubRepoStorage {
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.message || `GitHub 커밋 실패 (${path}: HTTP ${res.status})`);
+      }
+      const saved = await res.json();
+      if (saved.content?.sha) this._shaCache.set(path, saved.content.sha);
+    };
+    await attempt(true);
+  }
+
+  async readDataUrl(path) {
+    const cached = await this._localMirror.readDataUrl(path);
+    if (cached) return cached;
+    const res = await fetch(`${this._url(path)}?ref=${encodeURIComponent(this.branch)}`, {
+      headers: this._headers(),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.sha) this._shaCache.set(path, data.sha);
+    const cleanB64 = (data.content || "").replace(/\s+/g, "");
+    const url = `data:${mimeForPath(path)};base64,${cleanB64}`;
+    try {
+      await this._localMirror.writeDataUrl(path, url);
+    } catch {
+      // localStorage 용량 초과 시 원격만 유지
+    }
+    return url;
+  }
+
+  async writeDataUrl(path, dataUrl, message = `chore(chart): add ${path}`) {
+    try {
+      await this._localMirror.writeDataUrl(path, dataUrl);
+    } catch {
+      // 대용량 이미지 로컬 캐시 실패는 무시하고 GitHub 업로드 진행
+    }
+    const b64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+    const attempt = async (retry) => {
+      let sha = this._shaCache.get(path);
+      if (!sha) {
+        const probe = await fetch(`${this._url(path)}?ref=${encodeURIComponent(this.branch)}`, {
+          headers: this._headers(),
+          cache: "no-store",
+        });
+        if (probe.ok) sha = (await probe.json()).sha;
+      }
+      const body = { message, content: b64, branch: this.branch };
+      if (sha) body.sha = sha;
+      const res = await fetch(this._url(path), {
+        method: "PUT",
+        headers: { ...this._headers(), "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 409 && retry) {
+        this._shaCache.delete(path);
+        return attempt(false);
+      }
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || `GitHub 이미지 커밋 실패 (${path}: HTTP ${res.status})`);
       }
       const saved = await res.json();
       if (saved.content?.sha) this._shaCache.set(path, saved.content.sha);
@@ -316,6 +392,21 @@ export class Repository {
     await this._saveLedger();
     await this.renderJournal(trade.trade_date);
     return trade;
+  }
+
+  async saveChartImage(date, nameHint, dataUrl) {
+    const [y, m] = (date || todayStr()).split("-");
+    const safe = String(nameHint || "chart").replace(/[^\w.\-가-힣]/g, "_").slice(0, 32);
+    const stamp = Date.now().toString(36).slice(-5);
+    const path = `charts/${y}/${m}/${safe}_${stamp}.png`;
+    await this.storage.writeDataUrl(path, dataUrl, `chore(chart): save ${path}`);
+    return path;
+  }
+
+  async loadChartDataUrl(path) {
+    if (!path) return null;
+    if (path.startsWith("data:") || path.startsWith("http")) return path;
+    return this.storage.readDataUrl ? this.storage.readDataUrl(path) : null;
   }
 
   async deleteTrade(tradeId) {
@@ -450,6 +541,11 @@ export class Repository {
           const detail = [`### ${t.name || t.symbol} (${t.id})`];
           for (const [label, key] of [["진입 근거", "entry_reason"], ["청산 이유", "exit_reason"], ["감정", "emotion"], ["교훈", "lesson"]]) {
             if (t[key]) detail.push(`- ${label}: ${t[key]}`);
+          }
+          const charts = (t.chart_path || "").split(";").map((s) => s.trim()).filter(Boolean);
+          for (const cp of charts) {
+            const rel = cp.startsWith("http") || cp.startsWith("../") ? cp : `../../../${cp}`;
+            detail.push("", `![${t.name || t.symbol} 차트](${rel})`);
           }
           if (detail.length > 1) lines.push(...detail, "");
         }

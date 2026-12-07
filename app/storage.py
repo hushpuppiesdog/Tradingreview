@@ -16,12 +16,21 @@ SCOPES = ["https://www.googleapis.com/auth/drive.file"]  # 앱이 만든 파일�
 
 
 def _mime_for(path: str) -> str:
-    if path.endswith(".csv"):
+    low = path.lower()
+    if low.endswith(".csv"):
         return "text/csv"
-    if path.endswith(".json"):
+    if low.endswith(".json"):
         return "application/json"
-    if path.endswith(".md"):
+    if low.endswith(".md"):
         return "text/markdown"
+    if low.endswith(".png"):
+        return "image/png"
+    if low.endswith((".jpg", ".jpeg")):
+        return "image/jpeg"
+    if low.endswith(".webp"):
+        return "image/webp"
+    if low.endswith(".svg"):
+        return "image/svg+xml"
     return "text/plain"
 
 
@@ -38,6 +47,15 @@ class LocalStorage:
         p = self.root / path
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8", newline="\n")
+
+    def read_bytes(self, path: str) -> bytes | None:
+        p = self.root / path
+        return p.read_bytes() if p.exists() else None
+
+    def write_bytes(self, path: str, data: bytes) -> None:
+        p = self.root / path
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
 
     def location(self) -> str:
         return str(self.root)
@@ -111,18 +129,17 @@ class DriveStorage:
             self._ids[path] = fid
         return fid
 
-    def read_text(self, path: str) -> str | None:
+    def read_bytes(self, path: str) -> bytes | None:
         with self._lock:
             fid = self._file_id(path)
             if not fid:
                 return None
-            data = self.service.files().get_media(fileId=fid).execute()
-        return data.decode("utf-8")
+            return self.service.files().get_media(fileId=fid).execute()
 
-    def write_text(self, path: str, text: str) -> None:
+    def write_bytes(self, path: str, data: bytes) -> None:
         from googleapiclient.http import MediaInMemoryUpload
 
-        media = MediaInMemoryUpload(text.encode("utf-8"), mimetype=_mime_for(path), resumable=False)
+        media = MediaInMemoryUpload(data, mimetype=_mime_for(path), resumable=False)
         with self._lock:
             fid = self._file_id(path)
             if fid:
@@ -132,6 +149,13 @@ class DriveStorage:
                 body = {"name": name, "parents": [self._folder_id(folder)]}
                 fid = self.service.files().create(body=body, media_body=media, fields="id").execute()["id"]
                 self._ids[path] = fid
+
+    def read_text(self, path: str) -> str | None:
+        data = self.read_bytes(path)
+        return data.decode("utf-8") if data is not None else None
+
+    def write_text(self, path: str, text: str) -> None:
+        self.write_bytes(path, text.encode("utf-8"))
 
     def location(self) -> str:
         return f"Google Drive / {self.root_name}"

@@ -6,6 +6,10 @@
 - **GitHub Pages 단독 웹앱 (`web/`)**: PC·모바일 어디서나 브라우저로 바로 접속해 사용합니다.
 - **안전한 Private 데이터 리포지토리 분리**: 앱 코드는 Public(GitHub Pages), 개인 매매 원장·일지는 별도 **Private 데이터 리포지토리**(예: `Tradingreview-data`)에 GitHub API로 자동 커밋합니다. (토큰 미연결 시에도 브라우저 로컬 모드로 즉시 사용 가능)
 - **GitHub Issues & Actions 자동화**: Issue Form 제출 시 원장·일지 자동 반영 및 규칙 기반 피드백 코멘트, 매주 일요일 자동 통계 리포트(`reports/summary.md`) 생성.
+- **차트 사진 자동 확보 (가상 PC 불필요)**:
+  - **채팅 `Ctrl+V` / 드래그앤드롭 / `📎` 첨부**: HTS·트레이딩뷰 캡처를 바로 붙여 넣으면 `charts/YYYY/MM/`에 저장되고 매매 원장(`chart_path`)과 복기 일지(`journal/*.md`)에 자동 임베드됩니다.
+  - **자동 타점 캔들차트 생성**: GitHub Actions(`sync-charts-and-drive.yml`)가 무료 공개 시세 API(Yahoo Finance=국장/미장/해선/옵션, Binance·Upbit=코인)로 캔들을 받아 진입가·청산가·MA5/MA20·거래량이 표시된 PNG 차트를 자동 생성합니다. (코인 종목은 웹앱에서 원클릭 즉시 생성 가능)
+- **구글 드라이브 자동 미러링 (선택)**: GitHub Secrets에 `GOOGLE_TOKEN_JSON` 또는 `GOOGLE_SERVICE_ACCOUNT_JSON`만 등록하면 Actions가 차트 사진(`charts/*.png`)과 복기 문서(`journal/*.md`, `ledger/trades.csv`, `reports/summary.md`)를 구글 드라이브 `TradingReview/` 폴더로 증분 동기화합니다.
 - **기존 로컬 앱 100% 보존**: 필요 시 Windows 로컬 FastAPI(`run.bat`)에서도 `COACH_MODE=rule`(기본) 또는 `claude` 모드로 실행할 수 있습니다.
 
 ---
@@ -25,10 +29,13 @@
 3. 웹앱 좌측 상단 **GitHub 연결** 버튼 → 아이디, Private 저장소 이름, 토큰 입력 → **연결 확인 & 불러오기**.
    - 토큰은 브라우저 `localStorage`에만 보관되며 앱 코드·서버로 전송되지 않습니다.
 
-### 3. (선택) GitHub Actions 자동 리포트·Issue 연동
-- 앱 저장소 **Settings → Secrets and variables → Actions**에 아래 2개를 등록하면 주간 리포트(`weekly-report.yml`)와 Issue 복기(`issue-to-ledger.yml`)가 Private 데이터 저장소에 자동 커밋됩니다.
+### 3. (선택) GitHub Actions 자동 차트·리포트·구글 드라이브 미러링
+- 앱 저장소 **Settings → Secrets and variables → Actions**에 아래 값을 등록하면 자동 차트 생성(`sync-charts-and-drive.yml`), 주간 리포트(`weekly-report.yml`), Issue 복기(`issue-to-ledger.yml`)가 Private 데이터 저장소에 자동 커밋됩니다.
   - Variable `DATA_REPO`: `<아이디>/Tradingreview-data`
   - Secret `DATA_REPO_TOKEN`: 위에서 만든 Fine-grained PAT
+- **구글 드라이브 자동 미러링까지 켜려면** 아래 중 하나를 Secret에 추가합니다:
+  - 개인 구글 드라이브: Secret `GOOGLE_TOKEN_JSON` (로컬 OAuth 1회 로그인으로 발급된 `token.json` 내용)
+  - 서비스 계정 공유 폴더: Secret `GOOGLE_SERVICE_ACCOUNT_JSON` + Secret/Variable `GOOGLE_DRIVE_FOLDER_ID`
 
 ---
 
@@ -52,9 +59,10 @@
 
 ```text
 <데이터 저장소 루트>/
-├─ ledger/trades.csv                 전체 매매 원장 (1행 = 1매매, 28개 고정 컬럼, UTF-8 BOM)
-├─ chats/YYYY/MM/YYYY-MM-DD.json     그날의 대화 기록(room 태그 포함) + 교훈 메모
-├─ journal/YYYY/MM/YYYY-MM-DD.md     그날의 복기 일지 (분류별 섹션, 자동 생성)
+├─ ledger/trades.csv                 전체 매매 원장 (1행 = 1매매, 29개 고정 컬럼, chart_path 포함, UTF-8 BOM)
+├─ charts/YYYY/MM/*.png              자동 타점 캔들차트 + 채팅 Ctrl+V 첨부 차트 이미지
+├─ chats/YYYY/MM/YYYY-MM-DD.json     그날의 대화 기록(room 태그·첨부 차트 포함) + 교훈 메모
+├─ journal/YYYY/MM/YYYY-MM-DD.md     그날의 복기 일지 (분류별 섹션 + 차트 이미지 자동 임베드)
 ├─ executions/<출처>.csv             체결 CSV 원본 (중복 없이 누적, FIFO 왕복 매칭)
 └─ reports/summary.md                GitHub Actions 주간/자동 통계 리포트
 ```

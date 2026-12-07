@@ -35,10 +35,14 @@
       <button class="qchip" data-cmd="/미복기" type="button">📝 미복기 매매</button>
       <button class="qchip" data-insert="교훈: " type="button">💡 교훈 메모</button>
       <button class="qchip" data-insert="원칙 준수 / 감정: 차분 / 등급 A" type="button">✅ 원칙 준수 태그</button>
+      <button class="qchip" id="attachChipBtn" type="button">📎 차트 사진 첨부 (Ctrl+V)</button>
       <button class="qchip" data-cmd="/도움말" type="button">❓ 명령어 안내</button>
     </div>
+    <div class="attach-bar" id="attachPreview" aria-label="첨부 차트 미리보기"></div>
     <form id="form">
-      <textarea id="input" rows="1" placeholder="예: 삼성전자 롱 72000 74500 100주 근거: 돌파 원칙 준수" title="Enter 전송, Shift+Enter 줄바꿈"></textarea>
+      <input id="chatImgInput" type="file" accept="image/*" multiple style="display:none">
+      <button class="btn" id="attachBtn" type="button" title="차트 사진 첨부 (또는 Ctrl+V 붙여넣기)">📎</button>
+      <textarea id="input" rows="1" placeholder="매매 기록 또는 Ctrl+V로 차트 캡처 붙여넣기 (예: 삼성전자 롱 72000 74500 100주)" title="Enter 전송, Shift+Enter 줄바꿈, Ctrl+V 차트 캡처 붙여넣기"></textarea>
       <button id="send" type="submit">보내기</button>
     </form>
   </section>
@@ -200,6 +204,11 @@
           <label for="tfLesson">한 줄 교훈</label>
           <input id="tfLesson" placeholder="다음 매매에 남길 원칙">
         </div>
+        <div class="field full">
+          <label for="tfChartFile">차트 사진 첨부 (선택 · 파일 선택)</label>
+          <input id="tfChartFile" type="file" accept="image/*" multiple>
+          <div class="sub" id="tfChartHint">첨부한 차트는 charts/YYYY/MM/ 에 저장되고 일지(.md)에 자동 삽입됩니다.</div>
+        </div>
       </div>
       <div class="sub" id="tfPreview" style="margin-top:10px"></div>
       <div class="row-btns" style="margin-top:14px; justify-content:flex-end">
@@ -259,6 +268,11 @@
       </ol>
     </details>
   </div>
+</div>
+
+<!-- 차트 이미지 확대 라이트박스 -->
+<div class="lightbox" id="imgLightbox" role="dialog" aria-modal="true" aria-label="차트 확대 보기">
+  <img id="lightboxImg" alt="확대 차트 이미지">
 </div>
 
 <script type="module" src="./js/app.js"></script>

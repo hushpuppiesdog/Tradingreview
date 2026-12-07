@@ -451,6 +451,78 @@ ul.notes { padding-left: 18px; margin: 0; font-size: 13px; }
 .alert.warn { border-color: var(--warn); background: rgba(217, 119, 6, 0.12); }
 .alert.ok { border-color: var(--ok); background: rgba(22, 163, 74, 0.12); }
 
+/* 차트 사진 첨부 · 썸네일 · 라이트박스 */
+.attach-bar {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px 0;
+  background: var(--panel);
+  overflow-x: auto;
+}
+.attach-bar.has { display: flex; }
+.attach-item {
+  position: relative;
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--panel-solid);
+  flex-shrink: 0;
+}
+.attach-item img { height: 56px; width: auto; display: block; object-fit: cover; }
+.attach-item button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+.msg-charts, .trade-charts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.chart-thumb {
+  max-width: 240px;
+  max-height: 148px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  cursor: zoom-in;
+  display: block;
+  object-fit: cover;
+  background: #0f172a;
+}
+.trade-charts .chart-thumb { max-width: 100%; max-height: 120px; }
+.chat.drag-over { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.86);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 20px;
+  cursor: zoom-out;
+}
+.lightbox.open { display: flex; }
+.lightbox img {
+  max-width: 94vw;
+  max-height: 90vh;
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+
 #panelBtn { display: none; }
 @media (max-width: 1120px) { .app { grid-template-columns: 196px 1fr 300px; } }
 @media (max-width: 860px) {
