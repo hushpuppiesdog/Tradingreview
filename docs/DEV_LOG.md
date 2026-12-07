@@ -24,7 +24,7 @@
   - `.github/workflows/sync-charts-and-drive.yml`(신규), `.github/workflows/issue-to-ledger.yml`: 자동 PNG 차트 렌더링 + 구글 드라이브 미러링 자동화
   - `tests/test_charts_and_drive.py`(신규), `tests/test_web_modules.mjs`: 차트 생성·일지 임베드·드라이브 증분 미러링·웹 차트 저장 테스트
   - `README.md`, `docs/PROJECT.md`, `docs/DEV_LOG.md`, `Basic/대화내역.md`: 문서 갱신
-- 백업 / 완료 커밋: `b82f0e8` → 로컬 커밋 직후 기록
+- 백업 / 완료 커밋: `b82f0e8` → `a9a6073`
 - 검증:
   - Python `pytest -q`: 통과 (37/37)
   - Web JS `node --test tests/test_web_modules.mjs`: 통과 (3/3)
