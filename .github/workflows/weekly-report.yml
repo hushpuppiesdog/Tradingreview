@@ -1,0 +1,52 @@
+name: Weekly Zero-AI Trading Report
+
+on:
+  schedule:
+    # 매주 일요일 21:00 KST (UTC 12:00)
+    - cron: "0 12 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout app code
+        uses: actions/checkout@v4
+        with:
+          path: app-repo
+
+      - name: Checkout Private Data Repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.DATA_REPO || github.repository }}
+          token: ${{ secrets.DATA_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+          path: data-repo
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install lightweight runtime deps
+        run: python -m pip install python-dotenv
+
+      - name: Generate summary.md report
+        env:
+          DATA_SUBDIR: ${{ vars.DATA_REPO != '' && '.' || 'data' }}
+        run: |
+          PYTHONPATH=app-repo python -m app.github_actions generate-report \
+            --data-dir "data-repo/${DATA_SUBDIR}" \
+            --out "data-repo/${DATA_SUBDIR}/reports/summary.md"
+
+      - name: Commit updated report
+        working-directory: data-repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(report): update weekly trading summary"
+            git push
+          fi

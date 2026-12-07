@@ -4,12 +4,40 @@
 
 ## 현재 상태
 
-- 진행 중 작업: 없음 (TASK-002 분류·채팅방 완료)
-- 승인된 수정 범위: 최초 구현 (사용자 요청)
+- 진행 중 작업: 없음 (TASK-004 Zero-AI · GitHub 자체 완결형 혁신 구현 완료)
+- 승인된 수정 범위: 전체 혁신안 (GitHub Pages 웹앱 + Zero-AI 규칙 코치 + Private 데이터 리포 동기화 + Issues/Actions 자동화 + 로컬 앱 Rule 모드)
 - 알려진 오류: 없음
-- 다음 단계: 실제 API 키·드라이브 자격증명으로 실사용 검증, 체결 내역 자동 수집 범위 결정
+- 다음 단계: GitHub 원격 푸시 후 Settings → Pages(GitHub Actions) 활성화 및 Private 데이터 리포지토리 연결 실사용 검증
 
 ## 기록
+
+### TASK-004 — Zero-AI 규칙 코치 및 GitHub 자체 완결형 아키텍처 혁신
+
+- 일시 / AI·모델: 2026-12-07 20:35 (Asia/Seoul) / Gemini
+- 요청 요약 / 승인 범위: 외부 AI 모델 없이 GitHub에서 자체적으로 동작하도록 혁신 (전체 혁신안 + Public 앱 / Private 데이터 리포 분리 승인)
+- 변경 파일과 이유:
+  - `app/rule_coach.py`(신규): Zero-AI 자연어 파서·멀티턴 복기 질문·과정 중심 피드백·통계 응답 코치
+  - `app/github_actions.py`(신규): GitHub Issue Form 파싱·원장/일지 반영·주간 리포트(`reports/summary.md`) 생성 CLI
+  - `app/config.py`, `app/server.py`, `.env.example`: 로컬 서버 기본값을 `COACH_MODE=rule`, `STORAGE_BACKEND=local`로 전환 (기존 `claude`/`drive` 옵션 보존)
+  - `web/*`(신규): GitHub Pages용 무설치·무빌드 정적 웹앱 (`classify.js`, `csv-import.js`, `repository.js`, `rule-coach.js`, `app.js`, `index.html`, `styles.css`) — 빠른 입력/복기 모달, 원칙 준수 승률 비교 바, 브라우저 CSV FIFO, Private 데이터 리포 GitHub Contents API 직통신 및 Public 경고 포함
+  - `.github/workflows/{deploy-pages,ci,issue-to-ledger,weekly-report}.yml`, `.github/ISSUE_TEMPLATE/trade-review.yml`(신규): Pages 자동 배포, Issue→원장 자동 반영, 주간 리포트, Python+JS CI
+  - `tests/test_rule_coach.py`, `tests/test_github_actions.py`, `tests/test_web_modules.mjs`(신규): Python·JS 단위/통합 테스트
+  - `README.md`, `docs/PROJECT.md`, `docs/DEV_LOG.md`: 아키텍처·설정 가이드 갱신
+- 백업 / 완료 커밋: `c4e0f6e` (`backup/pre-github-zero-ai`) → 로컬 커밋 직후 기록
+- 검증:
+  - Python 단위 테스트 (`pytest -q`): 통과 (34/34)
+  - Web JS 모듈 테스트 (`node --test tests/test_web_modules.mjs`): 통과 (3/3)
+  - `web/js/app.js` 문법 검사 (`node --check`): 통과
+  - `.github/**/*.yml` YAML 구문 검증: 통과 (5/5)
+  - 로컬 FastAPI Zero-AI 상태 확인 (`TestClient /api/status`): 통과
+  - 실제 GitHub Pages 배포·PAT 직통신·Actions 실행: 미검증 (원격 푸시 전)
+- 오류·결정 ID: DEC-005
+- 자체 리뷰: 초기 테스트에서 `등급 A`의 `A`가 영문 티커로 오인되고, `10주`(수량)가 보유기간 `10주(weeks)`로 오인되는 엣지 케이스 2건 발견 → 심볼 추출 전 메타/필드 스트립 및 기간 정규식을 `주일/주간/주 보유`로 한정해 Python·JS 동시 수정 후 재검증 완료.
+
+### DEC-005 — Zero-AI + Public 앱 / Private 데이터 리포 분리 아키텍처
+
+- 배경·대안: 기존 구조는 유료 Claude API + 로컬 PC FastAPI + 구글 드라이브 OAuth가 필요해 진입장벽과 비용이 컸음. (대안 B: Issues+Actions 전용은 실시간 메신저/대시보드 UX 손실, 대안 C: 로컬 앱 유지+Rule 전환은 PC 종속성 잔존)
+- 선택과 이유 / 승인: GitHub Pages 정적 웹앱(Public) + Zero-AI 규칙 코치/빠른 입력 + GitHub Contents API 직통신(별도 Private 데이터 리포) + GitHub Issues/Actions 자동화 채택. 기존 Python `app/`은 삭제하지 않고 Actions 엔진 및 로컬 Zero-AI 서버로 계승. 사용자 명시적 승인 완료.
 
 ### TASK-003 — 체결 내역 자동 수집 뼈대 + 공개 저장소 준비
 

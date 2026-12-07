@@ -13,6 +13,7 @@ from . import config
 from .classify import ROOMS
 from .coach import Coach, CoachError
 from .repository import Repository, in_room, now_local, today_str, trade_room
+from .rule_coach import RuleCoach
 from .importers import parse_csv
 from .storage import get_storage
 from .sync import SyncService
@@ -30,9 +31,9 @@ def repo() -> Repository:
     return _state["repo"]
 
 
-def coach() -> Coach:
+def coach():
     if "coach" not in _state:
-        _state["coach"] = Coach(repo())
+        _state["coach"] = Coach(repo()) if config.COACH_MODE == "claude" else RuleCoach(repo())
     return _state["coach"]
 
 
@@ -72,7 +73,8 @@ def index():
 
 @app.get("/api/status")
 def status():
-    return {"today": today_str(), "storage": repo().storage.location(), "model": config.CLAUDE_MODEL}
+    model = config.CLAUDE_MODEL if config.COACH_MODE == "claude" else "rule-coach (Zero-AI)"
+    return {"today": today_str(), "storage": repo().storage.location(), "model": model, "coach_mode": config.COACH_MODE}
 
 
 @app.get("/api/rooms")

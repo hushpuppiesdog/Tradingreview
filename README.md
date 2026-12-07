@@ -1,15 +1,44 @@
-# 매매 복기 (Trading Review)
+# 매매 복기 (Trading Review) — Zero-AI · GitHub Native
 
-채팅하듯 매매 이야기를 하면 Claude 코치가 질문을 던지며 복기를 도와주고,
-대화에서 나온 매매·교훈을 **구글 드라이브의 정해진 폴더 구조**에 자동으로 정리하는 로컬 웹앱.
+외부 유료 AI API·로컬 서버·구글 드라이브 없이, **GitHub 하나만으로 동작하는 무료 매매 복기 웹앱 & 자동화 시스템**입니다.
 
-## 분류와 채팅방
+- **Zero-AI 규칙 코치**: 자연어 채팅(`삼성전자 롱 72000 74500 100주 근거: 돌파 원칙 준수`) 또는 빠른 입력 폼으로 매매를 기록하면 즉시 자동 분류·손익 계산·복기 질문·과거 실수 패턴 경고를 제공합니다.
+- **GitHub Pages 단독 웹앱 (`web/`)**: PC·모바일 어디서나 브라우저로 바로 접속해 사용합니다.
+- **안전한 Private 데이터 리포지토리 분리**: 앱 코드는 Public(GitHub Pages), 개인 매매 원장·일지는 별도 **Private 데이터 리포지토리**(예: `Tradingreview-data`)에 GitHub API로 자동 커밋합니다. (토큰 미연결 시에도 브라우저 로컬 모드로 즉시 사용 가능)
+- **GitHub Issues & Actions 자동화**: Issue Form 제출 시 원장·일지 자동 반영 및 규칙 기반 피드백 코멘트, 매주 일요일 자동 통계 리포트(`reports/summary.md`) 생성.
+- **기존 로컬 앱 100% 보존**: 필요 시 Windows 로컬 FastAPI(`run.bat`)에서도 `COACH_MODE=rule`(기본) 또는 `claude` 모드로 실행할 수 있습니다.
 
-모든 매매는 **자산군 × 스타일**로 자동 분류되고, 분류마다 채팅방이 따로 있다.
+---
+
+## GitHub에서 바로 시작하기 (3분 설정)
+
+### 1. GitHub Pages 켜기 (앱 호스팅)
+1. 이 저장소의 **Settings → Pages** → Build and deployment Source를 **GitHub Actions**로 선택합니다.
+2. `main` 브랜치에 푸시하면 `.github/workflows/deploy-pages.yml`이 `web/`을 자동 배포합니다.
+3. 발급된 `https://<아이디>.github.io/Tradingreview/` 주소로 PC·모바일에서 접속합니다.
+
+### 2. Private 데이터 리포지토리 연결 (개인 손익 보호)
+1. GitHub에 새 **Private** 저장소(예: `Tradingreview-data`)를 생성합니다(README 초기화 권장).
+2. **GitHub Settings → Developer settings → Personal access tokens → Fine-grained tokens**에서 새 토큰을 발급합니다.
+   - Repository access: 방금 만든 **Private 데이터 저장소 1개만** 선택
+   - Permissions: **Contents → Read and write**만 허용
+3. 웹앱 좌측 상단 **GitHub 연결** 버튼 → 아이디, Private 저장소 이름, 토큰 입력 → **연결 확인 & 불러오기**.
+   - 토큰은 브라우저 `localStorage`에만 보관되며 앱 코드·서버로 전송되지 않습니다.
+
+### 3. (선택) GitHub Actions 자동 리포트·Issue 연동
+- 앱 저장소 **Settings → Secrets and variables → Actions**에 아래 2개를 등록하면 주간 리포트(`weekly-report.yml`)와 Issue 복기(`issue-to-ledger.yml`)가 Private 데이터 저장소에 자동 커밋됩니다.
+  - Variable `DATA_REPO`: `<아이디>/Tradingreview-data`
+  - Secret `DATA_REPO_TOKEN`: 위에서 만든 Fine-grained PAT
+
+---
+
+## 분류와 11개 채팅방
+
+모든 매매는 **자산군 × 스타일**로 자동 분류되며, 규칙은 [app/classify.py](app/classify.py) 및 [web/js/classify.js](web/js/classify.js)에서 동일하게 유지됩니다.
 
 | 채팅방 | 자산군 (`asset_class`) | 스타일 (`style`) |
 | --- | --- | --- |
-| 전체 (자동 분류) | 아무 이야기나 — 코치가 분류해 해당 방으로 태그 | |
+| 전체 (자동 분류) | 아무 매매나 입력 → 자동 분류 후 해당 방으로 태그 | |
 | 국내주식 단타 / 스윙 / 장투 | `kr_stock` | `day` / `swing` / `long` |
 | 미국주식 단타 / 스윙 / 장투 | `us_stock` | `day` / `swing` / `long` |
 | 코인현물 | `crypto_spot` | 기록만 함 |
@@ -17,83 +46,49 @@
 | 해외선물 | `overseas_futures` | 기록만 함 |
 | 0DTE옵션 | `options_0dte` | 기록만 함 |
 
-분류 우선순위: ① 코치(Claude)가 대화로 판단한 값 → ② 종목코드·티커 같은 확실한 단서(6자리 코드=국내, 영문 티커=미국, BTC·USDT=코인, 코인 숏·PERP=코인선물, NQ·ES·CL=해외선물, 0DTE·5900C=옵션) → ③ 지금 있는 채팅방 → ④ 약한 추정(한글 종목명=국내).
-스타일은 보유 기간으로 정한다(당일=단타, 30일 이하=스윙, 그 이상=장투). 규칙은 `app/classify.py`에 있다.
+---
 
-- **전체 방**에서 말하면 메시지에 분류 배지가 붙고, 그 분류 방에서도 보인다.
-- **분류 방**에서 다른 자산 이야기를 하면(예: 국내주식 방에서 비트코인) 매매는 맞는 방으로 기록되고 `→ 코인현물`처럼 표시된다.
-- 통화가 섞이므로 전체 방 통계는 금액 합계 대신 승률·평균 수익률·원칙 준수율을 보여준다.
+## 데이터 구조 (GitHub / 로컬 / 드라이브 100% 공통)
 
-## 체결 내역 자동 수집 (뼈대)
-
-증권사·거래소의 **체결**을 가져와 같은 종목의 진입→청산 왕복을 **매매 1건**으로 묶고(물타기·분할청산·숏·포지션 뒤집기 지원), 자동 분류해 원장에 넣는다. 가져온 매매는 코치가 먼저 "복기해 볼까요?" 하고 근거·감정만 묻는다.
-
-| 방식 | 상태 |
-| --- | --- |
-| CSV 업로드 (오른쪽 패널 → 체결 내역 가져오기) | **동작함.** 국내 증권사(EUC-KR)·바이낸스 등 헤더 자동 인식 (`app/importers/csv_import.py`의 별칭 표) |
-| 업비트 / 바이낸스 현물·선물 / 한국투자증권 / IBKR API | **뼈대만.** `.env`에 키를 넣으면 목록에 '준비 중'으로 뜸. `app/importers/connectors.py`의 `fetch()`만 구현하면 됨 |
-| 주기적 자동 수집 | `.env`의 `SYNC_INTERVAL_MIN` (분, 0=끔) |
-
-- 같은 파일을 여러 번 올려도 체결 ID로 중복을 거른다. 채팅으로 적은 복기 내용은 다시 가져와도 덮어쓰지 않는다.
-- API 키는 반드시 **조회 전용** 권한으로 발급할 것.
-- 알려진 한계: 자동 수집된 매매를 삭제해도 같은 체결을 다시 가져오면 다시 생긴다.
-
-## 구글 드라이브 데이터 구조
-
-모든 데이터는 드라이브의 `TradingReview/` 폴더에만 저장된다(PC에는 로그인 토큰 외에 데이터를 남기지 않는다).
-
-```
-TradingReview/
-├─ README.md                         폴더 구조 설명 (자동 생성)
-├─ ledger/trades.csv                 전체 매매 원장 — 1행 = 1매매, 고정 컬럼, 분류 포함
-├─ chats/YYYY/MM/YYYY-MM-DD.json     그날의 대화 원본 (메시지마다 채팅방 태그) + 교훈 메모
+```text
+<데이터 저장소 루트>/
+├─ ledger/trades.csv                 전체 매매 원장 (1행 = 1매매, 28개 고정 컬럼, UTF-8 BOM)
+├─ chats/YYYY/MM/YYYY-MM-DD.json     그날의 대화 기록(room 태그 포함) + 교훈 메모
 ├─ journal/YYYY/MM/YYYY-MM-DD.md     그날의 복기 일지 (분류별 섹션, 자동 생성)
-└─ executions/<출처>.csv             증권사·거래소에서 가져온 체결 원본 (중복 없이 누적)
+├─ executions/<출처>.csv             체결 CSV 원본 (중복 없이 누적, FIFO 왕복 매칭)
+└─ reports/summary.md                GitHub Actions 주간/자동 통계 리포트
 ```
 
-- `trades.csv` 컬럼: `id, trade_date, entry_date, asset_class, style, market, symbol, name, side, entry_price, exit_price, quantity, fees, pnl, pnl_pct, holding, setup, entry_reason, exit_reason, emotion, mistakes, followed_plan, grade, lesson, created_at, updated_at`
-- `market`은 증권사·거래소 이름(키움, 바이낸스 등). 분류가 없는 이전 원장은 열 때 자동으로 분류해 다시 저장한다.
-- `mistakes`는 `;`로 구분한 태그(뇌동매매, 추격매수, 손절지연 …), `followed_plan`은 `Y/N`, `grade`는 과정 기준 A~F.
-- 손익(`pnl`, `pnl_pct`)은 가격·수량으로 앱이 계산한다.
-- 드라이브 권한은 `drive.file`(앱이 만든 파일만)만 요청한다. 다른 드라이브 파일은 읽지 않는다.
+---
 
-## 처음 설정 (1회)
+## Zero-AI 규칙 코치 사용 예시
 
-### 1. Anthropic API 키
-[console.anthropic.com](https://console.anthropic.com) 에서 API 키를 만든다.
+- **자연어 한 줄 기록**: `삼성전자 롱 72000 74500 100주 근거: 거래량 돌파 원칙 준수 등급 A`
+- **간편 기록**: `BTC 숏 -2.5% 손절지연 감정: 조급 원칙 위반`
+- **복기 보완**: 코치 질문에 그대로 답하거나 `청산이유: 목표가 도달 / 감정: 차분 / 등급 B`
+- **통계·실수 조회**: `/통계`, `이번 달 승률 어때?`, `/미복기`
+- **교훈 메모 / 삭제**: `교훈: 손절 라인 이탈 시 즉시 청산`, `삭제 <매매ID>`
+- **빠른 입력 모달**: 상단 **+ 빠른 입력** 또는 우측 패널 매매 카드의 **복기/수정** 버튼으로 체크칩 클릭 입력
+- **CSV 체결 가져오기**: 국내 증권사(EUC-KR)·바이낸스 등 체결 CSV를 올리면 브라우저에서 바로 FIFO 왕복 매매로 묶어 자동 분류
 
-### 2. 구글 드라이브 연결용 `credentials.json`
-1. [Google Cloud Console](https://console.cloud.google.com/) → 새 프로젝트 생성
-2. **API 및 서비스 → 라이브러리** → `Google Drive API` 사용 설정
-3. **OAuth 동의 화면** → 외부(External) → 앱 이름 입력 → **테스트 사용자**에 본인 구글 계정 추가
-4. **사용자 인증 정보 → 사용자 인증 정보 만들기 → OAuth 클라이언트 ID** → 애플리케이션 유형 **데스크톱 앱**
-5. JSON 다운로드 → 이 폴더에 `credentials.json` 이름으로 저장
+---
 
-### 3. 실행
-`run.bat` 더블클릭.
-- 첫 실행 시 `.env`가 만들어지고 메모장이 열린다 → `ANTHROPIC_API_KEY=` 뒤에 키를 붙여 넣고 저장 → 다시 `run.bat`
-- 구글 로그인 창이 뜨면 본인 계정으로 허용 (이후엔 `token.json`으로 자동 로그인)
-- 브라우저에서 `http://127.0.0.1:8765` 가 열린다
+## 로컬 실행 및 테스트 (기존 기능 유지)
 
-수동 실행:
 ```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
+# Python 단위 테스트 (34개)
+.venv\Scripts\python -m pytest -q
+
+# Web JS 모듈 테스트 (Node 22+)
+node --test tests/test_web_modules.mjs
+
+# 로컬 FastAPI 서버 실행 (기본값: Zero-AI 규칙 코치 + 로컬 폴더 저장, API 키 불필요)
 .venv\Scripts\python -m app.server
 ```
 
-## 사용법
-- 채팅창에 매매를 편하게 적는다: "오늘 에코프로 숏 쳤다가 손절 늦게 해서 -3% 났어"
-- 코치가 빠진 정보(진입 근거, 감정, 계획 준수 여부 등)를 물어보고, 확인된 내용은 바로 원장에 기록된다.
-- "이번 달 승률 어때?", "내가 제일 자주 하는 실수가 뭐야?" 같은 질문도 가능하다.
-- 상단 날짜를 바꾸면 그날의 대화·매매를 다시 보고 이어서 복기할 수 있다.
-- 오른쪽 패널: 월간/전체 통계, 자주 하는 실수, 그날 매매(삭제 가능), 교훈.
-
-## 테스트
-```powershell
-.venv\Scripts\python -m pytest -q
-```
-드라이브 없이 점검하려면 `.env`에서 `STORAGE_BACKEND=local` (데이터가 `local_data/`에 같은 구조로 저장됨).
+기존 Claude API 코치나 구글 드라이브 저장을 원하면 `.env`에서 `COACH_MODE=claude`, `STORAGE_BACKEND=drive`로 전환할 수 있습니다.
 
 ## 보안
-`.env`, `credentials.json`, `token.json`은 비밀값이다. 공유·커밋하지 말 것(`.gitignore`에 포함).
+
+- `.env`, `credentials.json`, `token.json` 및 GitHub PAT는 절대 코드·커밋에 포함하지 마세요.
+- 개인 매매 기록은 반드시 **Private 데이터 저장소**에 보관하세요.

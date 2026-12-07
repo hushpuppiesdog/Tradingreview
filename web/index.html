@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>매매 복기 · Zero-AI GitHub Native</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="app">
+  <nav aria-label="채팅방">
+    <div class="brand-box">
+      <span class="brand">매매 복기</span>
+      <span class="pill-zero">Zero-AI</span>
+    </div>
+    <button class="sync-pill" id="syncOpenBtn" type="button" title="GitHub Private 데이터 리포지토리 연결">
+      <span class="dot" id="syncDot"></span>
+      <span class="lbl" id="syncLabel">로컬 모드 (GitHub 연결)</span>
+    </button>
+    <div id="rooms"></div>
+  </nav>
+
+  <section class="chat">
+    <header>
+      <h1 id="roomTitle">전체 (자동 분류)</h1>
+      <input type="date" id="date" aria-label="복기 날짜">
+      <button class="btn" id="todayBtn" type="button">오늘</button>
+      <button class="btn primary" id="quickAddBtn" type="button">+ 빠른 입력</button>
+      <button class="btn" id="panelBtn" type="button">기록</button>
+    </header>
+    <div id="chips" aria-label="채팅방"></div>
+    <div id="log" aria-live="polite"></div>
+    <div class="quick-bar" aria-label="빠른 명령">
+      <button class="qchip" data-cmd="/통계" type="button">📊 이번 달 통계</button>
+      <button class="qchip" data-cmd="/미복기" type="button">📝 미복기 매매</button>
+      <button class="qchip" data-insert="교훈: " type="button">💡 교훈 메모</button>
+      <button class="qchip" data-insert="원칙 준수 / 감정: 차분 / 등급 A" type="button">✅ 원칙 준수 태그</button>
+      <button class="qchip" data-cmd="/도움말" type="button">❓ 명령어 안내</button>
+    </div>
+    <form id="form">
+      <textarea id="input" rows="1" placeholder="예: 삼성전자 롱 72000 74500 100주 근거: 돌파 원칙 준수" title="Enter 전송, Shift+Enter 줄바꿈"></textarea>
+      <button id="send" type="submit">보내기</button>
+    </form>
+  </section>
+
+  <aside id="panel">
+    <h2 id="statTitle">통계</h2>
+    <div class="tabs">
+      <button class="btn on" data-scope="month" type="button">이번 달</button>
+      <button class="btn" data-scope="all" type="button">전체 기간</button>
+    </div>
+    <div class="grid" id="kpis" style="margin-top:8px"></div>
+    <div id="planCompare"></div>
+    <div id="catBox"><h2>분류별</h2><div id="cats"></div></div>
+    <h2>자주 하는 실수</h2><div id="mistakes"></div>
+    <h2 id="dayTitle">이 날의 매매</h2><div id="trades"></div>
+    <h2>이 날의 교훈</h2><ul class="notes" id="notes"></ul>
+
+    <h2>체결 내역 CSV 가져오기</h2>
+    <div class="import">
+      <input id="impSource" placeholder="증권사·거래소 이름 (예: 키움, 바이낸스)" maxlength="40">
+      <input id="impFile" type="file" accept=".csv,text/csv">
+      <button class="btn" id="impBtn" type="button">CSV 가져오기 (FIFO 자동 매칭)</button>
+      <div class="sub" id="impMsg">체결 CSV(UTF-8/EUC-KR)를 올리면 왕복 매매로 묶어 자동 분류합니다.</div>
+    </div>
+
+    <h2>데이터 관리 &amp; GitHub 동기화</h2>
+    <div class="row-btns">
+      <button class="btn sm" id="syncOpenBtn2" type="button">GitHub 연결 설정</button>
+      <button class="btn sm" id="pullNowBtn" type="button">지금 동기화</button>
+      <button class="btn sm" id="exportCsvBtn" type="button">trades.csv 내보내기</button>
+      <button class="btn sm" id="exportJsonBtn" type="button">백업(JSON)</button>
+      <button class="btn sm" id="importJsonBtn" type="button">복원(JSON)</button>
+      <input id="importJsonFile" type="file" accept=".json,application/json" style="display:none">
+    </div>
+    <div class="foot" id="foot"></div>
+  </aside>
+</div>
+
+<!-- 빠른 매매 입력 / 복기 수정 모달 -->
+<div class="modal-backdrop" id="tradeModal" role="dialog" aria-modal="true" aria-labelledby="tradeModalTitle">
+  <div class="modal">
+    <h3>
+      <span id="tradeModalTitle">빠른 매매 입력 · 복기</span>
+      <button class="btn sm" type="button" data-close="tradeModal">닫기</button>
+    </h3>
+    <form id="tradeForm">
+      <input type="hidden" id="tfId">
+      <div class="form-grid">
+        <div class="field">
+          <label for="tfDate">청산/매매 날짜</label>
+          <input id="tfDate" type="date" required>
+        </div>
+        <div class="field">
+          <label for="tfEntryDate">진입 날짜 (선택)</label>
+          <input id="tfEntryDate" type="date">
+        </div>
+        <div class="field">
+          <label for="tfSymbol">종목코드 / 티커</label>
+          <input id="tfSymbol" placeholder="예: 005930, NVDA, BTCUSDT">
+        </div>
+        <div class="field">
+          <label for="tfName">종목명</label>
+          <input id="tfName" placeholder="예: 삼성전자, 비트코인">
+        </div>
+        <div class="field">
+          <label for="tfSide">방향</label>
+          <select id="tfSide">
+            <option value="long">롱 (매수)</option>
+            <option value="short">숏 (매도/공매도)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="tfMarket">증권사 / 거래소</label>
+          <input id="tfMarket" placeholder="예: 키움, 토스, 바이낸스">
+        </div>
+        <div class="field">
+          <label for="tfAsset">자산군 (비우면 자동 분류)</label>
+          <select id="tfAsset">
+            <option value="">자동 분류</option>
+            <option value="kr_stock">국내주식</option>
+            <option value="us_stock">미국주식</option>
+            <option value="crypto_spot">코인현물</option>
+            <option value="crypto_futures">코인선물</option>
+            <option value="overseas_futures">해외선물</option>
+            <option value="options_0dte">0DTE옵션</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="tfStyle">스타일 (비우면 자동 분류)</label>
+          <select id="tfStyle">
+            <option value="">자동 분류</option>
+            <option value="day">단타</option>
+            <option value="swing">스윙</option>
+            <option value="long">장투</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="tfEntry">진입가</label>
+          <input id="tfEntry" type="number" step="any" placeholder="72000">
+        </div>
+        <div class="field">
+          <label for="tfExit">청산가</label>
+          <input id="tfExit" type="number" step="any" placeholder="74500">
+        </div>
+        <div class="field">
+          <label for="tfQty">수량</label>
+          <input id="tfQty" type="number" step="any" placeholder="100">
+        </div>
+        <div class="field">
+          <label for="tfFees">수수료 (선택)</label>
+          <input id="tfFees" type="number" step="any" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="tfPnl">손익 금액 (비우면 자동 계산)</label>
+          <input id="tfPnl" type="number" step="any">
+        </div>
+        <div class="field">
+          <label for="tfPnlPct">수익률 % (비우면 자동 계산)</label>
+          <input id="tfPnlPct" type="number" step="any">
+        </div>
+        <div class="field">
+          <label for="tfSetup">셋업 / 전략</label>
+          <input id="tfSetup" placeholder="예: 돌파매매, 눌림목">
+        </div>
+        <div class="field">
+          <label for="tfEmotion">당시 감정</label>
+          <input id="tfEmotion" placeholder="예: 차분, 조급, FOMO">
+        </div>
+        <div class="field full">
+          <label for="tfEntryReason">진입 근거</label>
+          <textarea id="tfEntryReason" rows="2" placeholder="왜 진입했나요?"></textarea>
+        </div>
+        <div class="field full">
+          <label for="tfExitReason">청산 이유</label>
+          <textarea id="tfExitReason" rows="2" placeholder="익절/손절 기준을 지켰나요?"></textarea>
+        </div>
+        <div class="field full">
+          <label>실수 태그 (복수 선택)</label>
+          <div class="chip-group" id="tfMistakes"></div>
+        </div>
+        <div class="field">
+          <label>원래 계획 준수 여부</label>
+          <div class="chip-group" id="tfPlanGroup">
+            <span class="chip-check" data-plan="Y">✅ 원칙 준수 (Y)</span>
+            <span class="chip-check" data-plan="N">⚠ 원칙 위반 (N)</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>과정 기준 등급</label>
+          <div class="chip-group" id="tfGradeGroup">
+            <span class="chip-check" data-grade="A">A</span>
+            <span class="chip-check" data-grade="B">B</span>
+            <span class="chip-check" data-grade="C">C</span>
+            <span class="chip-check" data-grade="D">D</span>
+            <span class="chip-check" data-grade="F">F</span>
+          </div>
+        </div>
+        <div class="field full">
+          <label for="tfLesson">한 줄 교훈</label>
+          <input id="tfLesson" placeholder="다음 매매에 남길 원칙">
+        </div>
+      </div>
+      <div class="sub" id="tfPreview" style="margin-top:10px"></div>
+      <div class="row-btns" style="margin-top:14px; justify-content:flex-end">
+        <button class="btn" type="button" data-close="tradeModal">취소</button>
+        <button class="btn primary" type="submit">저장 및 복기 반영</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- GitHub Private 데이터 리포지토리 연결 모달 -->
+<div class="modal-backdrop" id="syncModal" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+  <div class="modal">
+    <h3>
+      <span id="syncModalTitle">GitHub Private 데이터 리포지토리 연결</span>
+      <button class="btn sm" type="button" data-close="syncModal">닫기</button>
+    </h3>
+    <div class="alert">
+      <strong>안전한 구조:</strong> 앱 코드(Public GitHub Pages)와 개인 매매 데이터(별도 <strong>Private</strong> 리포지토리)를 분리합니다.
+      입력하신 토큰은 이 브라우저의 <code>localStorage</code>에만 보관되며 GitHub API로만 직접 통신합니다.
+    </div>
+    <form id="syncForm">
+      <div class="form-grid">
+        <div class="field">
+          <label for="ghOwner">GitHub 아이디 (Owner)</label>
+          <input id="ghOwner" placeholder="예: my-github-id" required>
+        </div>
+        <div class="field">
+          <label for="ghRepo">Private 데이터 리포지토리 이름</label>
+          <input id="ghRepo" placeholder="예: Tradingreview-data" required>
+        </div>
+        <div class="field">
+          <label for="ghBranch">브랜치</label>
+          <input id="ghBranch" value="main" required>
+        </div>
+        <div class="field">
+          <label for="ghToken">Fine-grained PAT (Contents: Read &amp; Write)</label>
+          <input id="ghToken" type="password" placeholder="github_pat_..." required>
+        </div>
+      </div>
+      <div id="syncStatusBox"></div>
+      <div class="row-btns" style="margin-top:12px; justify-content:space-between">
+        <button class="btn" id="syncDisconnectBtn" type="button">연결 해제 (로컬 모드)</button>
+        <div class="row-btns">
+          <button class="btn" id="syncPushLocalBtn" type="button" title="현재 브라우저 로컬 원장을 GitHub으로 업로드">로컬→GitHub 올리기</button>
+          <button class="btn primary" type="submit">연결 확인 &amp; 불러오기</button>
+        </div>
+      </div>
+    </form>
+    <details style="margin-top:14px">
+      <summary class="sub" style="cursor:pointer">60초 설정 방법 보기 (Private 데이터 리포 + Fine-grained PAT)</summary>
+      <ol class="sub" style="padding-left:18px; line-height:1.7">
+        <li>GitHub에서 새 리포지토리를 <strong>Private</strong>으로 만들고 README를 초기화합니다 (예: <code>Tradingreview-data</code>).</li>
+        <li>GitHub → Settings → Developer settings → Personal access tokens → <strong>Fine-grained tokens</strong> → Generate new token.</li>
+        <li>Repository access에서 방금 만든 <strong>Private 데이터 리포 1개만</strong> 선택하고, Permissions → <strong>Contents: Read and write</strong>만 허용해 토큰을 발급합니다.</li>
+        <li>위 입력칸에 넣고 <strong>연결 확인 &amp; 불러오기</strong>를 누르면 PC·모바일 어디서나 자동 커밋 동기화됩니다!</li>
+      </ol>
+    </details>
+  </div>
+</div>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>

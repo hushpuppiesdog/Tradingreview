@@ -1,0 +1,163 @@
+name: "매매 복기 등록 (Zero-AI)"
+description: "매매 내역을 제출하면 GitHub Actions가 자동 분류해 원장·일지에 기록하고 복기 피드백을 남겨줍니다."
+title: "[복기] "
+labels: ["trade-review"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **개인정보 주의:** 이 저장소가 **Public**인 경우 이슈 내용은 외부에 공개됩니다.
+        > 개인 손익 보호를 위해 GitHub Pages 웹앱에서 **Private 데이터 리포지토리**를 연결해 사용하거나, 이 템플릿을 Private 저장소에 복사해 사용하세요.
+
+  - type: input
+    id: trade_date
+    attributes:
+      label: 매매 날짜
+      description: "청산/기록 날짜 (YYYY-MM-DD, 비우면 오늘)"
+      placeholder: "2026-12-07"
+
+  - type: input
+    id: symbol
+    attributes:
+      label: 종목코드 / 티커
+      description: "예: 005930, NVDA, BTCUSDT, NQ, SPXW 5900C"
+      placeholder: "005930"
+    validations:
+      required: true
+
+  - type: input
+    id: name
+    attributes:
+      label: 종목명
+      placeholder: "삼성전자"
+
+  - type: dropdown
+    id: side
+    attributes:
+      label: 방향
+      options:
+        - "롱 (long)"
+        - "숏 (short)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: asset_class
+    attributes:
+      label: 자산군
+      options:
+        - "자동 분류"
+        - "국내주식 (kr_stock)"
+        - "미국주식 (us_stock)"
+        - "코인현물 (crypto_spot)"
+        - "코인선물 (crypto_futures)"
+        - "해외선물 (overseas_futures)"
+        - "0DTE옵션 (options_0dte)"
+
+  - type: dropdown
+    id: style
+    attributes:
+      label: 매매 스타일
+      options:
+        - "자동 분류"
+        - "단타 (day)"
+        - "스윙 (swing)"
+        - "장투 (long)"
+
+  - type: input
+    id: market
+    attributes:
+      label: 증권사 / 거래소
+      placeholder: "키움 / 토스 / 바이낸스 / 업비트"
+
+  - type: input
+    id: entry_price
+    attributes:
+      label: 진입가
+      placeholder: "72000"
+
+  - type: input
+    id: exit_price
+    attributes:
+      label: 청산가
+      placeholder: "74500"
+
+  - type: input
+    id: quantity
+    attributes:
+      label: 수량
+      placeholder: "100"
+
+  - type: input
+    id: pnl_pct
+    attributes:
+      label: 수익률 % (선택)
+      description: "진입가·청산가를 넣으면 자동 계산됩니다."
+      placeholder: "3.47"
+
+  - type: input
+    id: setup
+    attributes:
+      label: 셋업 / 전략
+      placeholder: "거래량 돌파 / 눌림목"
+
+  - type: textarea
+    id: entry_reason
+    attributes:
+      label: 진입 근거
+      placeholder: "진입을 결정한 구체적인 이유"
+
+  - type: textarea
+    id: exit_reason
+    attributes:
+      label: 청산 이유
+      placeholder: "익절/손절 기준을 지켰는지 여부"
+
+  - type: input
+    id: emotion
+    attributes:
+      label: 당시 감정
+      placeholder: "차분 / 조급 / FOMO / 불안"
+
+  - type: checkboxes
+    id: mistakes
+    attributes:
+      label: 실수 태그
+      options:
+        - label: 뇌동매매
+        - label: 추격매수
+        - label: 손절지연
+        - label: 조기익절
+        - label: 물타기
+        - label: 과다비중
+        - label: 계획없는진입
+        - label: 복수매매
+        - label: 과매매
+        - label: 뉴스추종
+
+  - type: dropdown
+    id: followed_plan
+    attributes:
+      label: 원래 계획 준수 여부
+      options:
+        - "선택 안 함"
+        - "원칙 준수 (Y)"
+        - "원칙 위반 (N)"
+
+  - type: dropdown
+    id: grade
+    attributes:
+      label: 과정 등급 (A~F)
+      options:
+        - "선택 안 함"
+        - "A"
+        - "B"
+        - "C"
+        - "D"
+        - "F"
+
+  - type: input
+    id: lesson
+    attributes:
+      label: 한 줄 교훈
+      placeholder: "다음 매매에 적용할 원칙"
