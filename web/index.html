@@ -23,9 +23,13 @@
   <section class="chat">
     <header>
       <h1 id="roomTitle">전체 (자동 분류)</h1>
-      <input type="date" id="date" aria-label="복기 날짜">
-      <button class="btn" id="todayBtn" type="button">오늘</button>
-      <button class="btn primary" id="quickAddBtn" type="button">+ 빠른 입력</button>
+      <div class="date-nav">
+        <button class="btn icon" id="prevDayBtn" type="button" title="이전 날 (Alt+←)" aria-label="이전 날">◀</button>
+        <input type="date" id="date" aria-label="복기 날짜">
+        <button class="btn icon" id="nextDayBtn" type="button" title="다음 날 (Alt+→)" aria-label="다음 날">▶</button>
+      </div>
+      <button class="btn" id="todayBtn" type="button" title="오늘로 이동 (Alt+T)">오늘</button>
+      <button class="btn primary" id="quickAddBtn" type="button" title="빠른 입력 (Alt+N)" aria-label="빠른 입력">+<span class="wide-only"> 빠른 입력</span></button>
       <button class="btn" id="panelBtn" type="button">기록</button>
     </header>
     <div id="chips" aria-label="채팅방"></div>
@@ -37,6 +41,7 @@
       <button class="qchip" data-insert="원칙 준수 / 감정: 차분 / 등급 A" type="button">✅ 원칙 준수 태그</button>
       <button class="qchip" id="attachChipBtn" type="button">📎 차트 사진 첨부 (Ctrl+V)</button>
       <button class="qchip" data-cmd="/도움말" type="button">❓ 명령어 안내</button>
+      <button class="qchip" id="shortcutBtn" type="button">⌨ 단축키</button>
     </div>
     <div class="attach-bar" id="attachPreview" aria-label="첨부 차트 미리보기"></div>
     <form id="form">
@@ -48,6 +53,18 @@
   </section>
 
   <aside id="panel">
+    <div class="ptabs" role="tablist" aria-label="기록 패널">
+      <button class="ptab on" role="tab" data-ptab="day" type="button" aria-selected="true">이 날 <span class="cnt" id="dayCnt"></span></button>
+      <button class="ptab" role="tab" data-ptab="stats" type="button" aria-selected="false">통계</button>
+      <button class="ptab" role="tab" data-ptab="data" type="button" aria-selected="false">데이터</button>
+    </div>
+
+    <section class="ppane" data-pane="day">
+      <h2 id="dayTitle">이 날의 매매</h2><div id="trades"></div>
+      <h2>이 날의 교훈</h2><ul class="notes" id="notes"></ul>
+    </section>
+
+    <section class="ppane" data-pane="stats" hidden>
     <h2 id="statTitle">통계</h2>
     <div class="tabs">
       <button class="btn on" data-scope="month" type="button">이번 달</button>
@@ -57,9 +74,9 @@
     <div id="planCompare"></div>
     <div id="catBox"><h2>분류별</h2><div id="cats"></div></div>
     <h2>자주 하는 실수</h2><div id="mistakes"></div>
-    <h2 id="dayTitle">이 날의 매매</h2><div id="trades"></div>
-    <h2>이 날의 교훈</h2><ul class="notes" id="notes"></ul>
+    </section>
 
+    <section class="ppane" data-pane="data" hidden>
     <h2>체결 내역 CSV 가져오기</h2>
     <div class="import">
       <input id="impSource" placeholder="증권사·거래소 이름 (예: 키움, 바이낸스)" maxlength="40">
@@ -78,6 +95,7 @@
       <input id="importJsonFile" type="file" accept=".json,application/json" style="display:none">
     </div>
     <div class="foot" id="foot"></div>
+    </section>
   </aside>
 </div>
 
@@ -274,6 +292,29 @@
 <div class="lightbox" id="imgLightbox" role="dialog" aria-modal="true" aria-label="차트 확대 보기">
   <img id="lightboxImg" alt="확대 차트 이미지">
 </div>
+
+<!-- 단축키 안내 -->
+<div class="modal-backdrop" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+  <div class="modal narrow">
+    <h3>
+      <span id="helpModalTitle">키보드 단축키</span>
+      <button class="btn sm" type="button" data-close="helpModal">닫기</button>
+    </h3>
+    <dl class="keys">
+      <dt><kbd>Alt</kbd>+<kbd>N</kbd></dt><dd>빠른 매매 입력 열기</dd>
+      <dt><kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd></dt><dd>이전 / 다음 날짜로 이동</dd>
+      <dt><kbd>Alt</kbd>+<kbd>T</kbd></dt><dd>오늘로 이동</dd>
+      <dt><kbd>/</kbd></dt><dd>입력창으로 이동</dd>
+      <dt><kbd>Enter</kbd> · <kbd>Shift</kbd>+<kbd>Enter</kbd></dt><dd>보내기 · 줄바꿈</dd>
+      <dt><kbd>Ctrl</kbd>+<kbd>V</kbd></dt><dd>차트 캡처 붙여넣기</dd>
+      <dt><kbd>Esc</kbd></dt><dd>열린 창 닫기</dd>
+      <dt><kbd>?</kbd></dt><dd>이 안내 보기</dd>
+    </dl>
+  </div>
+</div>
+
+<!-- 토스트 알림 -->
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
 
 <script type="module" src="./js/app.js"></script>
 </body>

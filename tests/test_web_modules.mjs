@@ -98,3 +98,25 @@ test("RuleCoach + Repository end-to-end flow without AI", async () => {
   assert.ok(journal.includes(`../../../${chartPath}`));
   assert.equal(await repo.loadChartDataUrl(chartPath), "data:image/png;base64,iVBORw0KGgo=");
 });
+
+test("Repository.restoreTrade undoes a delete with identical fields", async () => {
+  const repo = new Repository(new MemoryStorage());
+  const t = await repo.upsertTrade({
+    trade_date: "2026-12-20", symbol: "005930", name: "삼성전자", side: "long",
+    entry_price: 72000, exit_price: 74500, qty: 100, lesson: "돌파 원칙",
+  });
+  const snapshot = { ...t };
+  assert.equal(await repo.deleteTrade(t.id), true);
+  assert.equal((await repo.trades()).length, 0);
+
+  const restored = await repo.restoreTrade(snapshot);
+  assert.equal(restored.id, t.id);
+  const list = await repo.trades();
+  assert.equal(list.length, 1);
+  assert.deepEqual({ ...list[0] }, snapshot);
+  assert.match(await repo.storage.readText("ledger/trades.csv"), /삼성전자/);
+
+  // 이미 존재하는 id는 중복 복구하지 않는다
+  assert.equal(await repo.restoreTrade(snapshot), null);
+  assert.equal((await repo.trades()).length, 1);
+});

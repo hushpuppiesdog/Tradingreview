@@ -419,6 +419,18 @@ export class Repository {
     return true;
   }
 
+  /** 삭제 되돌리기: 삭제 직전 매매 객체를 같은 id·필드 그대로 원장에 다시 넣는다. */
+  async restoreTrade(trade) {
+    if (!trade?.id) return null;
+    const list = await this.trades();
+    if (list.some((t) => t.id === trade.id)) return null;
+    const restored = Object.fromEntries(TRADE_FIELDS.map((f) => [f, trade[f] ?? ""]));
+    list.push(restored);
+    await this._saveLedger();
+    await this.renderJournal(restored.trade_date);
+    return restored;
+  }
+
   async unreviewed(limit = 20) {
     const list = await this.trades();
     return list

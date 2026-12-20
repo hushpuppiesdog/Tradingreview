@@ -15,6 +15,7 @@ const signCls = (n) => (Number(n) > 0 ? "up" : Number(n) < 0 ? "down" : "");
 const GH_CFG_KEY = "tr_v2_gh_config";
 const ROOM_KEY = "tr_v2_room";
 const SOURCE_KEY = "tr_v2_imp_source";
+const PTAB_KEY = "tr_v2_panel_tab";
 
 let storage = new LocalBrowserStorage();
 let repo = new Repository(storage);
@@ -27,6 +28,74 @@ let scope = "month";
 let busy = false;
 let dayTradeMap = new Map();
 let pendingAttachments = []; // [{ dataUrl, name }]
+
+/* ---------- 토스트 알림 (alert 대체) ---------- */
+function toast(message, { type = "", action = null, timeout = 4000 } = {}) {
+  const box = $("#toasts");
+  const el = document.createElement("div");
+  el.className = `toast${type ? ` ${type}` : ""}`;
+  el.setAttribute("role", type === "error" ? "alert" : "status");
+  const msg = document.createElement("span");
+  msg.textContent = message;
+  el.appendChild(msg);
+  const close = () => {
+    el.classList.add("out");
+    setTimeout(() => el.remove(), 200);
+  };
+  if (action) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = action.label;
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      close();
+      await action.run();
+    });
+    el.appendChild(b);
+  }
+  box.appendChild(el);
+  while (box.children.length > 4) box.firstElementChild.remove();
+  setTimeout(close, timeout);
+}
+
+/* ---------- 우측 패널 탭 ---------- */
+function setPanelTab(name) {
+  if (!document.querySelector(`.ppane[data-pane="${name}"]`)) name = "day";
+  document.querySelectorAll(".ptab").forEach((b) => {
+    const on = b.dataset.ptab === name;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", String(on));
+  });
+  document.querySelectorAll(".ppane").forEach((p) => { p.hidden = p.dataset.pane !== name; });
+  localStorage.setItem(PTAB_KEY, name);
+}
+
+/* ---------- 날짜 이동 ---------- */
+function shiftDate(days) {
+  const cur = $("#date").value || today;
+  const [y, m, d] = cur.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + days);
+  const pad = (n) => String(n).padStart(2, "0");
+  $("#date").value = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+  refreshAll();
+}
+
+function closeTopOverlay() {
+  if ($("#imgLightbox").classList.contains("open")) {
+    $("#imgLightbox").classList.remove("open");
+    return true;
+  }
+  const open = [...document.querySelectorAll(".modal-backdrop.open")].pop();
+  if (open) {
+    open.classList.remove("open");
+    return true;
+  }
+  if ($("#panel").classList.contains("open")) {
+    $("#panel").classList.remove("open");
+    return true;
+  }
+  return false;
+}
 
 function openLightbox(src) {
   if (!src) return;
@@ -177,6 +246,7 @@ async function loadRooms() {
 
 function renderDay(trades, notes) {
   $("#dayTitle").textContent = `${$("#date").value} 매매 (${trades.length})`;
+  $("#dayCnt").textContent = trades.length ? String(trades.length) : "";
   dayTradeMap = new Map(trades.map((t) => [t.id, t]));
   $("#trades").innerHTML = trades.length
     ? trades.map((t) => {
@@ -477,7 +547,7 @@ $("#tradeForm").addEventListener("submit", async (ev) => {
   const id = $("#tfId").value.trim();
   const sym = $("#tfSymbol").value.trim();
   const name = $("#tfName").value.trim();
-  if (!sym && !name) return alert("종목코드 또는 종목명을 입력해 주세요.");
+  if (!sym && !name) return toast("종목코드 또는 종목명을 입력해 주세요.", { type: "error" });
 
   const mistakes = [...$("#tfMistakes").querySelectorAll(".chip-check.on")].map((el) => el.dataset.mistake);
   const planEl = $("#tfPlanGroup .chip-check.on");
@@ -541,7 +611,7 @@ $("#tradeForm").addEventListener("submit", async (ev) => {
     $("#date").value = saved.trade_date;
     await refreshAll();
   } catch (e) {
-    alert(`저장 실패: ${e.message}`);
+    toast(`저장 실패: ${e.message}`, { type: "error" });
   }
 });
 
@@ -584,7 +654,7 @@ $("#syncForm").addEventListener("submit", async (ev) => {
 
 $("#syncPushLocalBtn").addEventListener("click", async () => {
   const cfg = loadGhConfig();
-  if (!cfg) return alert("먼저 위 입력칸을 채워 '연결 확인 & 불러오기'를 완료해 주세요.");
+  if (!cfg) return toast("먼저 위 입력칸을 채워 '연결 확인 & 불러오기'를 완료해 주세요.", { type: "error" });
   const box = $("#syncStatusBox");
   box.innerHTML = '<div class="alert">로컬 데이터를 GitHub으로 업로드하는 중…</div>';
   try {
@@ -617,6 +687,7 @@ $("#syncDisconnectBtn").addEventListener("click", async () => {
   initStorageFromConfig();
   await refreshAll();
   $("#syncModal").classList.remove("open");
+  toast("GitHub 연결을 해제했습니다. 이제 이 브라우저(로컬 모드)에 저장됩니다.");
 });
 
 /* ---------- CSV 체결 내역 가져오기 ---------- */
@@ -660,6 +731,7 @@ function downloadFile(name, content, mime) {
 $("#exportCsvBtn").addEventListener("click", async () => {
   const csv = await repo.exportCsv();
   downloadFile(`trades_${today}.csv`, csv, "text/csv;charset=utf-8");
+  toast("trades.csv 파일을 내려받았습니다.", { type: "ok" });
 });
 
 $("#exportJsonBtn").addEventListener("click", () => {
@@ -667,6 +739,7 @@ $("#exportJsonBtn").addEventListener("click", () => {
   const dump = {};
   for (const p of local.listPaths()) dump[p] = localStorage.getItem("tr_v2_file::" + p);
   downloadFile(`tradingreview_backup_${today}.json`, JSON.stringify(dump, null, 2), "application/json");
+  toast(`로컬 데이터 ${Object.keys(dump).length}건을 백업 파일로 내려받았습니다.`, { type: "ok" });
 });
 
 $("#importJsonBtn").addEventListener("click", () => $("#importJsonFile").click());
@@ -680,9 +753,9 @@ $("#importJsonFile").addEventListener("change", async (e) => {
     }
     repo.invalidate();
     await refreshAll();
-    alert(`백업 파일 ${Object.keys(dump).length}건을 복원했습니다.`);
+    toast(`백업 파일 ${Object.keys(dump).length}건을 복원했습니다.`, { type: "ok" });
   } catch (err) {
-    alert(`복원 실패: ${err.message}`);
+    toast(`복원 실패: ${err.message}`, { type: "error" });
   }
   e.target.value = "";
 });
@@ -751,7 +824,40 @@ $("#syncOpenBtn").addEventListener("click", openSyncModal);
 $("#syncOpenBtn2").addEventListener("click", openSyncModal);
 $("#pullNowBtn").addEventListener("click", async () => {
   repo.invalidate();
-  await refreshAll();
+  try {
+    await refreshAll();
+    toast(`${storage.location()}에서 최신 데이터를 불러왔습니다.`, { type: "ok" });
+  } catch (e) {
+    toast(`동기화 실패: ${e.message}`, { type: "error" });
+  }
+});
+$("#prevDayBtn").addEventListener("click", () => shiftDate(-1));
+$("#nextDayBtn").addEventListener("click", () => shiftDate(1));
+$("#shortcutBtn").addEventListener("click", () => $("#helpModal").classList.add("open"));
+document.querySelectorAll(".ptab").forEach((b) => {
+  b.addEventListener("click", () => setPanelTab(b.dataset.ptab));
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.isComposing) return;
+  if (e.key === "Escape") {
+    if (closeTopOverlay()) e.preventDefault();
+    return;
+  }
+  const t = e.target;
+  const typing = t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  const modalOpen = !!document.querySelector(".modal-backdrop.open");
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !modalOpen) {
+    const k = e.key.toLowerCase();
+    if (e.key === "ArrowLeft") { e.preventDefault(); shiftDate(-1); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); shiftDate(1); }
+    else if (k === "n" || k === "ㅜ") { e.preventDefault(); openTradeModal(null); }
+    else if (k === "t" || k === "ㅅ") { e.preventDefault(); $("#date").value = today; refreshAll(); }
+    return;
+  }
+  if (typing || modalOpen || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "/") { e.preventDefault(); $("#input").focus(); }
+  else if (e.key === "?") { e.preventDefault(); $("#helpModal").classList.add("open"); }
 });
 
 for (const el of [$("#rooms"), $("#chips")]) {
@@ -803,16 +909,38 @@ $("#trades").addEventListener("click", async (e) => {
       await repo.upsertTrade({ id: t.id, chart_path: [...new Set([...oldPaths, cp])].join(";") }, room);
       await refreshAll();
     } catch (err) {
-      alert(err.message);
+      toast(`자동 차트 생성 실패: ${err.message}`, { type: "error" });
       btn.disabled = false;
       btn.textContent = "📈 자동 차트";
     }
     return;
   }
   const delId = e.target.dataset?.del;
-  if (delId && confirm("이 매매 기록을 원장에서 삭제할까요?")) {
-    await repo.deleteTrade(delId);
-    await refreshAll();
+  if (delId && dayTradeMap.has(delId)) {
+    const removed = { ...dayTradeMap.get(delId) };
+    const label = removed.name || removed.symbol || "매매";
+    try {
+      await repo.deleteTrade(delId);
+      await refreshAll();
+    } catch (err) {
+      toast(`삭제 실패: ${err.message}`, { type: "error" });
+      return;
+    }
+    toast(`[${label}] 매매를 삭제했습니다.`, {
+      timeout: 8000,
+      action: {
+        label: "되돌리기",
+        run: async () => {
+          try {
+            await repo.restoreTrade(removed);
+            await refreshAll();
+            toast(`[${label}] 매매를 복구했습니다.`, { type: "ok" });
+          } catch (err) {
+            toast(`복구 실패: ${err.message}`, { type: "error" });
+          }
+        },
+      },
+    });
   }
 });
 
@@ -848,6 +976,7 @@ document.querySelectorAll(".modal-backdrop").forEach((bg) => {
 
 /* ---------- 초기화 ---------- */
 initMistakeChips();
+setPanelTab(localStorage.getItem(PTAB_KEY) || "day");
 $("#date").value = today;
 initStorageFromConfig();
 refreshAll().catch((e) => {
